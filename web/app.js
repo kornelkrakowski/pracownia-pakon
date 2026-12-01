@@ -82,6 +82,7 @@ let state = {
   connected = false;
 let busy = 0,
   scanStarting = false,
+  undoingScan = false,
   dialogAction = null,
   stripKey = null,
   previewKey = null,
@@ -834,6 +835,31 @@ function scan(newRoll = false) {
   });
 }
 
+function undoLastScan() {
+  const last = state.lastScan;
+  if (!last || $("undoLastScan").disabled) return;
+  const text = "Cofnąć ostatni skan rolki „" + last.rollName + "”? Liczba klatek usuwanych z projektu: " +
+    last.frameCount + ". Pozostałe klatki w projekcie i pliki na dysku zostaną zachowane.";
+  confirmAction("Cofnij ostatni skan", text, "Cofnij ostatni skan", async () => {
+    undoingScan = true;
+    scannerRules(state.scanner || {});
+    try {
+      await flushEdits();
+      const result = await mutate("undo-last-scan", { scanId: last.id });
+      forgetSheetFrames(result.removedIds);
+      toast("Cofnięto ostatni skan. Usunięto z projektu klatki: " + result.removedIds.length + ".");
+    } catch (error) {
+      await enqueue(async () => acceptState(await request("state"))).catch(() => undefined);
+      if (state.lastScan?.id !== last.id || state.scanning) $("modal").close();
+      throw error;
+    } finally {
+      undoingScan = false;
+      scannerRules(state.scanner || {});
+    }
+  });
+  $("modalCancel").focus();
+}
+
 function command(cmd) {
   const f = frame(),
     s = settings();
@@ -973,6 +999,8 @@ function command(cmd) {
       return scan();
     case "scanNewRoll":
       return scan(true);
+    case "undoLastScan":
+      return undoLastScan();
     case "cancelScan":
       return task(() => mutate("cancel"));
   }

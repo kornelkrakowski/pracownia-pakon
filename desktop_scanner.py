@@ -142,6 +142,7 @@ class ScannerUI:
         self.recipe_key = None
         self.queue_rows = None
         self.starting = False
+        self.undoing = False
         self.start_error = None
         self.log_mark = ()
         view = ttk.Frame(parent, padding=(12, 6))
@@ -151,8 +152,14 @@ class ScannerUI:
         view.rowconfigure(2, weight=1)
         header = ttk.Frame(view)
         header.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 5))
-        ttk.Label(header, text=tr("Skaner"), style="Title.TLabel").pack(side="left")
-        ttk.Button(header, text=tr("Odśwież połączenie"), command=lambda: app.run(app.station.refresh)).pack(side="right")
+        header.columnconfigure(0, weight=1)
+        self.header_title = ttk.Label(header, text=tr("Skaner"), style="Title.TLabel")
+        self.header_title.grid(row=0, column=0, sticky="w")
+        self.undo = ttk.Button(header, text=tr("Cofnij ostatni skan"), command=self._undo_scan)
+        self.undo.grid(row=0, column=1, sticky="e", padx=(0, 6))
+        self.reconnect = ttk.Button(header, text=tr("Odśwież połączenie"), command=lambda: app.run(app.station.refresh))
+        self.reconnect.grid(row=0, column=2, sticky="e")
+        header.bind("<Configure>", lambda event: self._layout_header(event.width))
         strip = ttk.Frame(view)
         strip.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(0, 7))
         ttk.Label(strip, text=tr("Rolka docelowa")).pack(side="left", padx=(0, 9))
@@ -250,6 +257,12 @@ class ScannerUI:
         for pane, labels in ((basic, (self.help, self.count_note)), (advanced, (self.transport,))):
             pane.bind("<Configure>", lambda event, labels=labels:
                       [label.configure(wraplength=max(140, event.width - 18)) for label in labels])
+
+    def _layout_header(self, width):
+        needed = 12 + sum(button.winfo_reqwidth() for button in (self.header_title, self.undo, self.reconnect))
+        compact = width < needed
+        self.undo.grid_configure(row=1 if compact else 0, column=0 if compact else 1,
+                                 columnspan=3 if compact else 1, sticky="w" if compact else "e")
 
     def _layout_actions(self, width):
         self.notice.configure(wraplength=max(200, width - 16))
@@ -390,14 +403,17 @@ class ScannerUI:
         available = not driver_problem(actual, device, oem)
         valid = all(self._get(key) in values for key, values in choices.items())
         self.valid_settings = valid
-        can_start = editable and not self.starting and available and device.get("connected") and valid
+        request_pending = self.starting or self.undoing
+        can_start = editable and not request_pending and available and device.get("connected") and valid
         enable(self.start, can_start)
         enable(self.start_new, can_start)
-        enable(self.cancel, locked or self.state.get("warmSession"))
+        last_scan = self.state.get("lastScan") or {}
+        enable(self.undo, not locked and not request_pending and last_scan.get("id") and last_scan.get("frameCount", 0) > 0)
+        enable(self.cancel, not self.undoing and (locked or self.state.get("warmSession")))
         self.cancel.configure(text=tr("Przerwij skanowanie" if locked else "Zakończ sesję seryjną"))
         self.oem_button.configure(text=tr("Pokaż okno producenta" if oem.get("open") else "Otwórz panel TLXClientDemo"))
         enable(self.oem_button, not locked and (oem.get("available") or oem.get("open")))
-        enable(self.import_button, editable and oem.get("canImport"))
+        enable(self.import_button, editable and not request_pending and oem.get("canImport"))
         if oem.get("canImport"):
             self.import_button.pack(fill="x", pady=2)
         else:
@@ -532,6 +548,40 @@ class ScannerUI:
             self.refresh(self.state)
 
         self.app.run(submit, submitted)
+
+    def _undo_scan(self):
+        if self.undo.instate(["disabled"]):
+            return
+        last = self.state["lastScan"]
+        scan_id, name, count = last["id"], last["rollName"], last["frameCount"]
+        title = tr("Cofnij ostatni skan")
+        question = tr("Cofnąć ostatni skan rolki „{name}”? Liczba klatek usuwanych z projektu: {count}.",
+                      name=name, count=count)
+        self.undoing = True
+        self._rules()
+        if not messagebox.askyesno(title, question, detail=tr("Pozostałe klatki w projekcie i pliki na dysku zostaną zachowane."),
+                                   default=messagebox.NO, parent=self.app.root):
+            self.undoing = False
+            self._rules()
+            return
+
+        def undo():
+            try:
+                return self.app.station.undo_last_scan(scan_id), None
+            except Exception as exc:
+                return None, str(exc)
+
+        def finished(outcome):
+            result, error = outcome
+            self.undoing = False
+            self._rules()
+            if error:
+                self.app.message(translate_message(error))
+                return
+            self.app.frames.forget_frames(result["removedIds"])
+            self.app.message(tr("Cofnięto ostatni skan. Usunięto z projektu klatki: {count}.", count=len(result["removedIds"])))
+
+        self.app.run(undo, finished)
 
     def _cancel(self):
         if self.state.get("scanning") and not messagebox.askyesno(tr("Przerwać odczyt?"), tr("Zażądać zatrzymania bieżącego odczytu?"),

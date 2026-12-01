@@ -231,9 +231,11 @@ function scannerRules(info) {
   const available = state.driverProblems ? !issue : attached ? oem.ready : demo ? info.demoAvailable : info.available;
   $("scan-eligibility").textContent = !scanning && issue ? issue : "";
   $("scan-eligibility").hidden = !$("scan-eligibility").textContent;
-  const startBlocked = scanStarting || scanning || !activeRoll() || !available || !info.connected ||
+  const requestPending = scanStarting || undoingScan;
+  const startBlocked = requestPending || scanning || !activeRoll() || !available || !info.connected ||
     $("filmFormat").selectedOptions[0]?.disabled || $("scannerFilm").selectedOptions[0]?.disabled;
   $("scanButton").disabled = $("scanNewRoll").disabled = !!startBlocked;
+  $("undoLastScan").disabled = scanning || requestPending || !state.lastScan?.id || !(state.lastScan.frameCount > 0);
   $("cancelScan").hidden = !(scanning || state.warmSession);
   $("cancelScan").textContent = scanning ? "Anuluj skanowanie" : "Zakończ sesję skanera";
 }

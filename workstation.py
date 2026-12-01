@@ -16,6 +16,7 @@ from pathlib import Path
 import imaging
 import scanner_backend
 import scanner_monitor
+import scan_history
 from scan_route import effective_driver, driver_problem
 from film_project import DEFAULT_RECIPE, FilmProject, path_for_reading, recipe, title, write_json
 from ice_support import validate_ice
@@ -189,6 +190,8 @@ class Workstation:
         self.render_lock = threading.Lock()
         self.album = FilmProject()
         self.project_revision = 0
+        self._scan_summary_revision = -1
+        self._scan_summary = None
         self.scanning_roll = None
         self.project = None
         self.dirty = False
@@ -379,8 +382,33 @@ class Workstation:
                 "scanPhase": self.scan_phase, "scanNotice": self.scan_notice,
                 "projectName": self.album.name, "activeRollId": self.album.active_id, "rolls": self.album.summaries(),
                 "scanningRollId": self.scanning_roll, "recentProjects": self.recent,
+                "lastScan": self._last_scan(),
                 "totalFrames": sum(len(r["frames"]) for r in self.album.rolls),
             })
+
+    def _last_scan(self):
+        if self._scan_summary_revision != self.project_revision:
+            self._scan_summary = scan_history.last_scan(self.album.rolls)
+            self._scan_summary_revision = self.project_revision
+        return self._scan_summary
+
+    def undo_last_scan(self, scan_id):
+        with self.lock:
+            self.ready()
+            last = self._last_scan()
+            if not isinstance(scan_id, str) or not last or scan_id != last["id"]:
+                raise ValueError("Ostatni skan zmienił się lub nie jest dostępny. Odśwież projekt.")
+            roll = self.album.roll(last["rollId"])
+            replacement, removed_ids = scan_history.without_scan(roll, scan_id)
+            if self.project:
+                # Persist the proposed document before changing the live project. Failed writes leave both intact.
+                planned = [replacement if r is roll else r for r in self.album.rolls]
+                document = self.album.document(self.project.parent, planned, active_id=self.album.active_id)
+                write_json(self.project, document)
+            roll.update(replacement)
+            self.dirty = self.project is None
+            self.log_event(f"Cofnięto ostatni skan. Usunięto z projektu klatki: {len(removed_ids)}.")
+            return {"removedIds": removed_ids}
 
     def project_frames(self):
         with self.lock:
@@ -536,6 +564,8 @@ class Workstation:
             for key in ("captureIndex", "readable", "filmStart"):
                 if key in record:
                     frame[key] = record[key]
+            if doc.get("scanHistoryVersion") == 1 and "scanId" in record and "scanOrder" in record:
+                frame["scanId"], frame["scanOrder"] = record["scanId"], record["scanOrder"]
             review = record.get("review", "neutral")
             frame["review"] = review if review in ("neutral", "pick", "reject") else "neutral"
             frame["dx"] = record.get("dx", {})
@@ -547,6 +577,8 @@ class Workstation:
                 frame["ice"] = record["ice"]
             return frame
         album = FilmProject.from_document(doc, read_frame)
+        if "scanHistoryVersion" not in doc:
+            scan_history.recover_legacy(album.rolls)
         for roll in album.rolls:
             clean_frame_labels(roll["frames"])
             restore_indices(roll["frames"])
@@ -832,6 +864,8 @@ class Workstation:
             with self.lock:
                 clean_frame_labels(frames, len(roll["frames"]))
                 register_segment(roll["frames"], frames)
+                if not from_buffer:
+                    scan_history.tag_scan(self.album.rolls, frames)
                 if not roll["frames"] and roll.get("defaultName"):
                     roll["name"] = destination.name
                     roll["defaultName"] = False

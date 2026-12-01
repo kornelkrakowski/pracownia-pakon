@@ -47,6 +47,14 @@ function resetSelection() {
   anchorFrame = null;
 }
 
+function forgetSheetFrames(ids) {
+  for (const id of ids) {
+    sheetSelection.delete(id);
+    if (anchorFrame === id) anchorFrame = null;
+  }
+  renderReview();
+}
+
 function markFrames(items, review) {
   if (!items.length || !Object.hasOwn(reviewNames, review)) return;
   const payload = { ids:items.map(item => item.id), review };
@@ -154,7 +162,7 @@ function renderReview() {
     card.querySelector("[data-select-frame]").checked = checked;
     card.querySelector("[data-frame-id]").draggable = !allRolls && state.scanningRollId !== state.activeRollId;
   }
-  $("bulk-bar").hidden = !sheetSelection.size;
+  $("bulk-bar").hidden = !sheetSelection.size || loading || (allRolls && !!catalogError);
   $("selected-count").textContent = "Zaznaczenie · " + sheetSelection.size;
   $$("[data-bulk-review]").forEach(b => b.disabled = !!state.scanningRollId && Array.from(sheetSelection.values()).includes(state.scanningRollId));
   $("select-visible").disabled = !visibleItems.some(f => !sheetSelection.has(f.id));

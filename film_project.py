@@ -132,7 +132,7 @@ class FilmProject:
             "coverRevision": r["frames"][0]["revision"] if r["frames"] else 0,
         } for r in self.rolls]
 
-    def document(self, folder, rolls=None):
+    def document(self, folder, rolls=None, *, active_id=None):
         records = copy.deepcopy(self.rolls if rolls is None else rolls)
         for record in records:
             for frame in record["frames"]:
@@ -142,7 +142,8 @@ class FilmProject:
                     if value:
                         frame["settings"][key] = path_for_storage(value, folder)
         return {"type": "pracownia-pakon", "version": 2, "name": self.name, "rolls": records,
-                "activeRollId": self.active_id if rolls is None else records[0]["id"]}
+                "scanHistoryVersion": 1,
+                "activeRollId": active_id or (self.active_id if rolls is None else records[0]["id"])}
 
     @classmethod
     def from_document(cls, doc, read_frame):

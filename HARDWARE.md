@@ -19,6 +19,8 @@ Publiczny pakiet Pracowni dla Windows instaluje aplikację. Sterowniki USB, firm
 
 Na F‑235 profil **16Base** dla pełnej klatki 35 mm daje 3000 × 2000 pikseli, czyli natywne 6 MP bez interpolacji.
 
+Jeśli ostatni odczyt trzeba powtórzyć, poczekaj na zakończenie zapisu i wybierz **Cofnij ostatni skan**. Okno potwierdzenia podaje rolkę i liczbę klatek z ostatniego przebiegu w projekcie. Po cofnięciu rolka jest nadal dostępna do kolejnego odczytu. Jej oryginalne obrazy pozostają w katalogu skanu.
+
 Tryb automatyczny uruchamia skan bezpośrednio przez TLX. Jeżeli inny program zajmuje skaner, dokończ w nim pracę z poprzednią rolką i zamknij go. Jeśli TLXClientDemo ma klatki czekające na zapis, w Pracowni wybierz rolkę docelową i **Importuj klatki z bufora**. To polecenie odbiera poprzednią grupę. Ręczne otwarcie oryginalnego panelu jest dostępne w opcjach serwisowych.
 
 ### Podział klatek i numeracja

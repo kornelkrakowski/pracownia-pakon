@@ -126,8 +126,8 @@ def bundle(arch):
         plist = {
             "CFBundleIdentifier": "pl.pracownia.pakon", "CFBundleName": "Pracownia Pakon",
             "CFBundleDisplayName": "Pracownia Pakon", "CFBundleExecutable": "PracowniaPakon",
-            "CFBundleIconFile": "AppIcon", "CFBundlePackageType": "APPL", "CFBundleVersion": "8",
-            "CFBundleShortVersionString": "1.5.2", "LSMinimumSystemVersion": "12.0",
+            "CFBundleIconFile": "AppIcon", "CFBundlePackageType": "APPL", "CFBundleVersion": "9",
+            "CFBundleShortVersionString": "1.5.3", "LSMinimumSystemVersion": "12.0",
             "CFBundleLocalizations": ["pl", "en", "de", "es", "nl", "fr"],
             "LSApplicationCategoryType": "public.app-category.photography",
             "NSHighResolutionCapable": True, "NSPrincipalClass": "NSApplication",
@@ -180,7 +180,7 @@ def native_commands(archive, name):
 
 def verify_gui(archive, plist):
     if (plist.get("LSUIElement") or plist.get("LSBackgroundOnly") or
-            plist["CFBundleShortVersionString"] != "1.5.2" or plist["CFBundleVersion"] != "8"):
+            plist["CFBundleShortVersionString"] != "1.5.3" or plist["CFBundleVersion"] != "9"):
         raise ValueError("Nieprawidłowa wersja lub tryb okna aplikacji macOS.")
     lib = "Resources/python/lib/"
     tkinter = lib + "python3.12/lib-dynload/_tkinter.cpython-312-darwin.so"
@@ -215,7 +215,7 @@ def verify(package, arch):
             if not archive.getinfo(CONTENTS + executable).external_attr >> 16 & 0o111:
                 raise ValueError(f"Brak uprawnień wykonania: {executable}")
         required = ["web/index.html", "web/app.js", "web/studio.js", "web/studio.css", "web/brand-mark.png",
-                    "app.py", "imaging.py", "workstation.py", "film_project.py", "ice_support.py",
+                    "app.py", "imaging.py", "workstation.py", "film_project.py", "scan_history.py", "ice_support.py",
                     "scanner_backend.py", "scanner_link.py", "scanner_unix.py", "scanner_monitor.py",
                     "physical_roll.py", "frame_numbering.py", "desktop.py", "desktop_frames.py",
                     "language.py", "lang_shell.py", "lang_work.py", "lang_frames.py", "lang_imaging.py", "lang_scanner.py",

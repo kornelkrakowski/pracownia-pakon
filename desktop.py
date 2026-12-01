@@ -233,7 +233,7 @@ class Desktop:
             apple = tk.Menu(bar, name="apple", tearoff=False)
             bar.add_cascade(menu=apple)
             apple.add_command(label=tr("Pracownia Pakon — informacje"), command=lambda: messagebox.showinfo(
-                "Pracownia Pakon", "Pracownia Pakon 1.5.2", parent=self.root))
+                "Pracownia Pakon", "Pracownia Pakon 1.5.3", parent=self.root))
         file = menu("Plik")
         mod = "Command" if sys.platform == "darwin" else "Control"
         def action(label, command, key=None):

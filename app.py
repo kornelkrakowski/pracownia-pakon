@@ -277,6 +277,8 @@ class Handler(BaseHTTPRequestHandler):
                     extra = station.export_project(data)
                 elif path in ("/api/scan", "/api/scan-new-roll"):
                     station.begin_scan(data, new_roll=path == "/api/scan-new-roll")
+                elif path == "/api/undo-last-scan":
+                    extra.update(station.undo_last_scan(data.get("scanId")))
                 else:
                     self.json({"error": "Nieznane polecenie."}, 404)
                     return

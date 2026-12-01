@@ -150,6 +150,65 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(self.station.album.active_id, original["id"])
         self.assertFalse(self.station.scanning)
 
+    def test_undo_last_scan_removes_only_the_last_capture_after_reopen(self):
+        project = self.folder / "projekt.pakon"
+        self.station.save(project)
+        self.station.scanner.update(available=True, connected=True)
+        original_bytes = self.source.read_bytes()
+        second_source = self.folder / "second.tif"
+        second_source.write_bytes(original_bytes)
+        first_id = self.station.album.active_id
+        with patch.object(self.station.backend, "scan", side_effect=[[self.source], [self.source, second_source]]):
+            self.post("scan", {"rollId": first_id})
+            self.station.worker.join(5)
+            self.post("scan-new-roll", {"rollId": first_id})
+            self.station.worker.join(5)
+        second_id = self.station.album.active_id
+        self.post("import", {"paths": [str(second_source)], "rollId": second_id})
+        imported_id = self.station.frames[-1]["id"]
+        self.station.edit({"id": imported_id, "settings": {"warmth": 13}})
+        self.post("roll-select", {"id": first_id})
+        self.post("save", {"path": str(project)})
+        state = self.post("open", {"path": str(project)})["state"]
+        last = state["lastScan"]
+        self.assertEqual((last["rollId"], last["frameCount"]), (second_id, 2))
+        self.assertEqual(last["rollName"], self.station.album.roll(second_id)["name"])
+        self.post("undo-last-scan", {"scanId": last["id"]})
+        with self.assertRaises(HTTPError):
+            self.post("undo-last-scan", {"scanId": last["id"]})
+        saved = json.loads(project.read_text(encoding="utf-8"))
+        self.assertEqual([len(r["frames"]) for r in saved["rolls"]], [1, 1])
+        retained = saved["rolls"][1]["frames"][0]
+        self.assertEqual(retained["settings"]["warmth"], 13)
+        self.assertEqual(self.source.read_bytes(), original_bytes)
+        self.assertEqual(second_source.read_bytes(), original_bytes)
+
+    def test_undo_rejects_busy_stale_and_failed_save_without_partial_changes(self):
+        project = self.folder / "project.pakon"
+        self.station.save(project)
+        self.station.scanner.update(available=True, connected=True)
+        with patch.object(self.station.backend, "scan", return_value=[self.source]):
+            self.post("scan", {"rollId": self.station.album.active_id})
+            self.station.worker.join(5)
+        scan_id = self.station.state()["lastScan"]["id"]
+        before = project.read_bytes()
+        with self.assertRaises(HTTPError):
+            self.post("undo-last-scan", {})
+        with self.assertRaises(HTTPError):
+            self.post("undo-last-scan", {"scanId": "nieaktualny"})
+        with patch.object(self.station, "scanning", True), self.assertRaises(HTTPError):
+            self.post("undo-last-scan", {"scanId": scan_id})
+        with patch("workstation.write_json", side_effect=OSError("test")), self.assertRaises(HTTPError):
+            self.post("undo-last-scan", {"scanId": scan_id})
+        self.assertEqual(len(self.station.frames), 1)
+        self.assertEqual(self.station.state()["lastScan"]["id"], scan_id)
+        self.assertEqual(project.read_bytes(), before)
+        self.post("undo-last-scan", {"scanId": scan_id})
+        self.assertIsNone(self.station.state()["lastScan"])
+        self.assertEqual(len(self.station.album.rolls), 1)
+        self.assertFalse(self.station.frames)
+        self.assertTrue(self.source.exists())
+
     def test_batch_session_dx_ir_and_recovery_after_acquisition_failure(self):
         class Capture:
             closed = False

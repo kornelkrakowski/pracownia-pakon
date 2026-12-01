@@ -8,6 +8,7 @@ from unittest.mock import Mock, patch
 
 from test_desktop_scanner import App, make_state
 from desktop_scanner import ScannerUI, monitor
+from desktop_frames import FramesUI
 from film_project import DEFAULT_RECIPE
 from lang_scanner import ROWS
 from language import LANGUAGES, current_language, set_language, tr, translate_message
@@ -86,8 +87,10 @@ class NativeScannerLanguageTests(unittest.TestCase):
                 app, panel = self.app()
                 self.assertEqual(panel.start.cget("text"), tr("Skanuj rolkę"))
                 self.assertEqual(panel.start_new.cget("text"), tr("Skanuj nową rolkę"))
+                self.assertEqual(panel.undo.cget("text"), tr("Cofnij ostatni skan"))
                 if code != "pl":
                     self.assertNotEqual(panel.start_new.cget("text"), "Skanuj nową rolkę")
+                    self.assertNotEqual(panel.undo.cget("text"), "Cofnij ostatni skan")
                     stale = "Wybrana rolka uległa zmianie. Sprawdź bieżącą rolkę przed skanowaniem."
                     self.assertNotEqual(translate_message(stale), stale)
                 self.assertEqual(panel._get("driverMode"), "auto")
@@ -152,6 +155,70 @@ class NativeScannerLanguageTests(unittest.TestCase):
                 self.assertGreater(panel.sheet.grid_info()["row"], panel.start_new.grid_info()["row"])
                 panel._layout_actions(1200)
                 self.assertEqual(panel.sheet.grid_info()["row"], panel.start.grid_info()["row"])
+                self.assertLess(panel.undo.winfo_reqwidth(), 370)
+                header_width = panel.header_title.winfo_reqwidth() + panel.reconnect.winfo_reqwidth() + 10
+                panel._layout_header(header_width)
+                self.assertEqual(panel.undo.grid_info()["row"], 1)
+                panel._layout_header(1200)
+                self.assertEqual(panel.undo.grid_info()["row"], 0)
+
+    def test_project_undo_confirms_other_roll_and_removes_only_its_selections(self):
+        app, panel = self.app()
+        app.page = "scanner"
+        app.frames = FramesUI(app, tk.Frame(self.root), tk.Frame(self.root))
+        self.addCleanup(app.frames.close)
+        app.frames.selection = {"keep", "remove-a", "remove-b"}
+        app.frames.focus_id = "keep"
+        app.frames.anchor = "remove-a"
+        last = {"id": "scan-123", "rollId": "b", "rollName": "Film B <7>", "frameCount": 2}
+        app.station.data.update(lastScan=last)
+        app.station.data["scanner"]["connected"] = False
+        panel.refresh(deepcopy(app.station.data))
+        self.assertEqual(panel.roll["id"], "a")
+        self.assertFalse(panel.undo.instate(["disabled"]))
+        app.station.undo_last_scan = Mock(return_value={"removedIds": ["remove-a", "remove-b"]})
+        with patch("desktop_scanner.messagebox.askyesno", return_value=False) as confirm:
+            panel.undo.invoke()
+            self.assertIn("Film B <7>", confirm.call_args.args[1])
+            self.assertIn("2", confirm.call_args.args[1])
+            self.assertIn("pliki", confirm.call_args.kwargs["detail"])
+            self.assertEqual(confirm.call_args.kwargs["default"], "no")
+        self.assertFalse(app.pending)
+        self.assertEqual(len(app.frames.selection), 3)
+        with patch("desktop_scanner.messagebox.askyesno", return_value=True) as confirm:
+            panel.undo.invoke()
+            self.assertTrue(panel.undo.instate(["disabled"]))
+            panel.undo.invoke()
+            confirm.assert_called_once()
+        app.station.data["lastScan"] = None
+        app.finish()
+        app.station.undo_last_scan.assert_called_once_with("scan-123")
+        self.assertEqual(app.frames.selection, {"keep"})
+        self.assertEqual(app.frames.focus_id, "keep")
+        self.assertIsNone(app.frames.anchor)
+        self.assertTrue(panel.undo.instate(["disabled"]))
+
+    def test_stale_scan_confirmation_never_retargets_undo(self):
+        app, panel = self.app()
+        app.frames = Mock()
+        last = {"id": "previous", "rollId": "b", "rollName": "Film B", "frameCount": 1}
+        app.station.data.update(lastScan=last, scanning=True)
+        panel.refresh(deepcopy(app.station.data))
+        self.assertTrue(panel.undo.instate(["disabled"]))
+        app.station.data["scanning"] = False
+        panel.refresh(deepcopy(app.station.data))
+        error = "Ostatni skan zmienił się lub nie jest dostępny. Odśwież projekt."
+        app.station.undo_last_scan = Mock(side_effect=ValueError(error))
+        with patch("desktop_scanner.messagebox.askyesno", return_value=True):
+            panel.undo.invoke()
+        self.assertTrue(panel.start.instate(["disabled"]))
+        self.assertTrue(panel.start_new.instate(["disabled"]))
+        app.station.data["lastScan"] = dict(last, id="replacement")
+        app.finish()
+        app.station.undo_last_scan.assert_called_once_with("previous")
+        self.assertIn(error, app.messages)
+        app.frames.forget_frames.assert_not_called()
+        self.assertFalse(panel.undo.instate(["disabled"]))
 
     def test_explicit_direct_route_offers_separate_mode_change_only(self):
         app, panel = self.app()

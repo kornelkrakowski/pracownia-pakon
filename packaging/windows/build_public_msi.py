@@ -12,7 +12,7 @@ from PyInstaller.archive.readers import CArchiveReader
 ROOT = Path(__file__).resolve().parents[2]
 PRODUCT = "Pracownia Pakon (GitHub)"
 EXE = "Pracownia Pakon.exe"
-VERSION = "1.5.2"
+VERSION = "1.5.3"
 GUID_SEED = "urn:pracownia-pakon:public-msi:"
 
 
@@ -32,6 +32,8 @@ def check_inputs(exe, notices):
     if not exe.is_file() or not notices.is_file() or not notices.stat().st_size:
         raise ValueError("Supply the public executable and its matching third-party notices.")
     archive = CArchiveReader(str(exe))
+    if "scan_history" not in archive.open_embedded_archive("PYZ.pyz").toc:
+        raise ValueError("The release executable is missing the scan history module.")
     embedded_notices = "THIRD-PARTY-NOTICES.txt"
     if embedded_notices not in archive.toc or archive.extract(embedded_notices) != notices.read_bytes():
         raise ValueError("The notices file must match the one embedded in the public executable.")

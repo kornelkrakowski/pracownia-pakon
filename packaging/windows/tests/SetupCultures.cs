@@ -31,8 +31,8 @@ internal static class SetupCultures
         var lang = a.GetType("Lang", true);
         var setup = a.GetType("Setup", true);
         var product = a.GetType("AppProduct", true);
-        Check(a.GetName().Version == new Version("1.5.2.0"), "assembly version");
-        Check((string)product.GetField("Version", Internal).GetRawConstantValue() == "1.5.2", "ProductVersion");
+        Check(a.GetName().Version == new Version("1.5.3.0"), "assembly version");
+        Check((string)product.GetField("Version", Internal).GetRawConstantValue() == "1.5.3", "ProductVersion");
         var columns = new Dictionary<string, string[]>();
         using (var stream = a.GetManifestResourceStream("Pakon.Languages"))
         using (var reader = new StreamReader(stream, Encoding.UTF8, true))
@@ -118,7 +118,7 @@ internal static class SetupCultures
                 }
                 var repair = setup.GetMethod("ReinstallArguments", Internal);
                 Check((string)repair.Invoke(null, new object[] { null }) == "", "new install");
-                foreach (string old in new[] { "1.3.0", "1.4.0", "1.5.0", "1.5.1", "1.5.2" })
+                foreach (string old in new[] { "1.3.0", "1.4.0", "1.5.0", "1.5.1", "1.5.2", "1.5.3" })
                     Check((string)repair.Invoke(null, new object[] { new Version(old) }) == " REINSTALL=ALL REINSTALLMODE=vamus", "minor update/repair");
                 try { repair.Invoke(null, new object[] { new Version("1.6.0") }); throw new Exception("downgrade allowed"); }
                 catch (TargetInvocationException e) { Check(e.InnerException.Message == String.Format(columns["newer"][i+1], "1.6.0"), "downgrade"); }
@@ -135,7 +135,7 @@ internal static class SetupCultures
         foreach (bool appOnly in new[] { true, false })
         {
             string scratch = Path.Combine(args[1], appOnly ? "update" : "full");
-            string saved = Path.Combine(scratch, "1.5.2", "Pracownia.msi");
+            string saved = Path.Combine(scratch, "1.5.3", "Pracownia.msi");
             string prefix = Path.Combine(scratch, "journal");
             string repair = " REINSTALL=ALL REINSTALLMODE=vamus";
             bool scannerCalled = false, msiCalled = false;

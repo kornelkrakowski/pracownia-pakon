@@ -191,6 +191,7 @@
             <select id="batchExport"><option value="">Wyłączony</option><option value="tiff">TIFF 16-bit</option><option value="jpeg">JPEG 8-bit</option></select></div>
           <div class="scan-actions"><button class="btn primary" id="scanButton" data-command="scan"><i data-icon="scanner"></i><span id="scan-label">Skanuj rolkę</span></button>
             <button class="btn" id="scanNewRoll" data-command="scanNewRoll"><i data-icon="plus"></i>Skanuj nową rolkę</button>
+            <button class="btn" id="undoLastScan" data-command="undoLastScan" disabled><i data-icon="reverse"></i>Cofnij ostatni skan</button>
             <button class="btn" data-command="cancelScan" id="cancelScan" hidden>Anuluj skanowanie</button></div><p class="form-hint" id="scan-eligibility" hidden></p><p class="form-hint" id="continue-hint" hidden></p>
         </section>
         <div class="scan-side">

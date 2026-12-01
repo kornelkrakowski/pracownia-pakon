@@ -828,6 +828,17 @@ class FramesUI:
         self._sheet_status()
         self._schedule()
 
+    def forget_frames(self, ids):
+        removed = set(ids)
+        self.selection.difference_update(removed)
+        if self.focus_id in removed:
+            self.focus_id = None
+        if self.anchor in removed:
+            self.anchor = None
+        if self.app.page == "sheet":
+            self.sheet_key = None
+            self.refresh(self.state)
+
     def clear_selection(self):
         self.selection.clear()
         if self.app.page=="sheet": self._sheet_status()
