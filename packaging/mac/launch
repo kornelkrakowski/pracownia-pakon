@@ -1,0 +1,10 @@
+#!/bin/sh
+set -eu
+case "$0" in */*) executable_dir=${0%/*} ;; *) executable_dir=. ;; esac
+contents="$(CDPATH= cd -- "$executable_dir/.." && pwd)"
+runtime="$contents/Resources/python"
+unset PYTHONPATH PYTHONSTARTUP PYTHONINSPECT TCLLIBPATH TKPATH
+export PYTHONHOME="$runtime" PYTHONNOUSERSITE=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUTF8=1
+export TCL_LIBRARY="$runtime/lib/tcl9.0" TK_LIBRARY="$runtime/lib/tk9.0"
+case "${1-}" in -psn_[0-9]*) shift ;; esac
+exec "$contents/MacOS/Pracownia Pakon" "$contents/Resources/pracownia/app.py" "$@"

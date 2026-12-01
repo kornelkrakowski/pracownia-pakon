@@ -1,0 +1,8 @@
+.venv/
+__pycache__/
+*.pyc
+.build/
+.pytest_cache/
+dist/
+*.spec
+!packaging/public/portable.spec

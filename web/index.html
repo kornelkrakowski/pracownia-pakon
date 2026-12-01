@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#191a19">
+  <title>Pracownia Pakon</title>
+  <link rel="icon" type="image/png" href="/brand-mark.png">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/studio.css">
+  <script defer src="/studio.js"></script>
+  <link rel="stylesheet" href="/review.css">
+  <script defer src="/film-count.js"></script>
+  <script defer src="/review.js"></script>
+  <script defer src="/monitor.js"></script>
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><span>Pracownia <b>Pakon</b></span></div>
+    <div class="breadcrumb"><button data-page="project" title="Otwórz widok projektu"><i data-icon="folder"></i><span id="globalProjectName">Projekt</span></button><span class="slash">/</span><span id="currentViewName">Projekt</span></div>
+    <div class="header-actions">
+      <div class="project-tools">
+        <button id="projectMenuButton" class="btn subtle" aria-label="Menu pliku projektu" aria-haspopup="true" aria-expanded="false"><i data-icon="folder"></i><span>Plik</span><i data-icon="chevron" class="small-icon"></i></button>
+        <div id="projectMenu" class="menu" hidden>
+          <button data-command="new"><i data-icon="plus"></i>Nowy projekt</button>
+          <button data-command="open"><i data-icon="folder"></i>Otwórz projekt…</button>
+          <button data-command="save"><i data-icon="save"></i>Zapisz projekt</button>
+          <button data-command="saveAs"><i data-icon="save"></i>Zapisz jako…</button>
+          <button data-command="renameProject"><i data-icon="pencil"></i>Zmień nazwę projektu…</button>
+        </div>
+      </div>
+      <button class="btn subtle scanner-light" id="header-monitor" aria-label="Otwórz monitor skanera"><i class="device-led" aria-hidden="true"></i><span id="header-phase" aria-live="polite">Stan nieznany</span></button>
+      <button class="btn" data-command="import"><i data-icon="plus"></i>Importuj</button>
+      <button class="btn primary" data-command="export"><i data-icon="export"></i>Eksportuj</button>
+    </div>
+  </header>
+  <div class="shell-body">
+    <aside class="rail" aria-label="Nawigacja pracowni">
+      <nav class="tabs" aria-label="Widok">
+        <button class="nav-tab active" data-page="project" aria-current="page"><i data-icon="layers"></i>Projekt</button>
+        <button class="nav-tab" data-page="scanner"><i data-icon="scanner"></i>Skaner</button>
+        <button class="nav-tab" data-page="sheet"><i data-icon="grid"></i>Stykówka</button>
+        <button class="nav-tab" data-page="editor"><i data-icon="aperture"></i>Ciemnia</button>
+      </nav>
+      <div class="rail-roll"><label class="eyebrow" for="contextRoll">Aktywna rolka</label><select id="contextRoll"></select></div>
+      <button class="rail-device" id="monitor-shortcut" title="Otwórz monitor skanera" aria-label="Otwórz monitor skanera"><i data-icon="usb"></i><span><small id="rail-monitor-status">Monitor skanera</small><strong id="railDevice">Sprawdzanie…</strong></span><i class="device-led" id="deviceLed"></i></button>
+    </aside>
+    <div class="main-pages">
+      <main id="projectView">
+        <div class="project-content">
+          <section class="project-mast">
+            <div class="mast-copy"><span class="eyebrow"><i data-icon="folder"></i>Projekt</span>
+              <div class="mast-title"><h1 id="projectTitle">Nowy projekt</h1><button class="iconbtn" data-command="renameProject" aria-label="Zmień nazwę projektu" title="Zmień nazwę projektu"><i data-icon="pencil"></i></button></div>
+              <div class="project-save-state"><span id="projectSaveState"></span><span class="mast-divider"></span><button data-command="save"><i data-icon="save"></i>Zapisz projekt</button></div>
+            </div>
+          </section>
+          <div class="project-metrics" aria-label="Stan projektu">
+            <div><i data-icon="film"></i><span>Rolki</span><strong id="metricRolls">0</strong></div>
+            <div><i data-icon="grid"></i><span>Klatki</span><strong id="metricFrames">0</strong></div>
+            <div><i data-icon="scanner"></i><span>Do skanowania</span><strong id="metricQueue">0</strong></div>
+          </div>
+          <div class="project-columns">
+            <section class="roll-section"><div class="module-heading"><h2>Rolki w projekcie</h2><button class="btn accent" data-command="addRoll"><i data-icon="plus"></i>Dodaj rolkę</button></div>
+              <div class="roll-table"><div class="roll-columns roll-labels"><span>Rolka</span><span>Stan</span><span>Klatki</span></div><div id="projectRollList" role="group" aria-label="Rolki w projekcie"></div></div>
+              <div class="roll-management"><button class="quietbtn" data-command="renameRoll"><i data-icon="pencil"></i>Zmień nazwę</button><span class="divider"></span>
+                <button class="iconbtn" data-command="rollEarlier" title="Przesuń rolkę wyżej" aria-label="Przesuń rolkę wyżej"><i data-icon="up"></i></button>
+                <button class="iconbtn" data-command="rollLater" title="Przesuń rolkę niżej" aria-label="Przesuń rolkę niżej"><i data-icon="down"></i></button>
+                <button class="quietbtn" data-command="mergeRoll"><i data-icon="layers"></i>Połącz rolki…</button>
+                <button class="iconbtn" data-command="removeRoll" title="Usuń rolkę z projektu" aria-label="Usuń rolkę z projektu"><i data-icon="trash"></i></button></div>
+            </section>
+            <section class="roll-preview"><div class="module-heading"><h2>Wybrana rolka</h2><i data-icon="film"></i></div>
+              <button id="coverGate" class="cover-gate" data-show-roll data-page="sheet" title="Otwórz stykówkę"><span class="perforation"></span><span id="coverImage"></span><span id="coverEmpty">Brak klatek</span><span class="perforation"></span></button>
+              <div class="cover-info"><div><strong id="coverName">—</strong><span id="coverDetail"></span></div><button class="iconbtn" data-show-roll data-page="sheet" title="Otwórz stykówkę" aria-label="Otwórz stykówkę"><i data-icon="right"></i></button></div>
+              <p id="rollError" class="roll-error" hidden></p>
+              <div class="cover-actions"><button class="btn ink" data-page="scanner"><i data-icon="scanner"></i>Ustaw skan</button><button class="btn" data-command="import"><i data-icon="folder"></i>Importuj pliki</button></div>
+            </section>
+          </div>
+          <section id="recentSection" class="recent-projects"><div class="module-heading"><h2>Projekty</h2><div class="project-file-actions"><button class="btn" data-command="new"><i data-icon="plus"></i>Nowy</button><button class="btn" data-command="open"><i data-icon="folder"></i>Otwórz…</button></div></div><div id="recentProjects"></div></section>
+        </div>
+      </main>
+  <main id="darkroom" hidden>
+    <div class="workspace">
+      <section class="work-area" aria-label="Obszar roboczy">
+        <div class="work-heading">
+          <div class="roll-info"><span class="eyebrow"><i data-icon="film"></i><span id="workspace-label">Aktywna rolka</span></span><div class="roll-title"><h1 id="rollName">Nowa rolka</h1><span id="dirtyMark" title="Niezapisane zmiany" hidden>●</span></div></div>
+          <div class="view-tools"><select id="workspaceRoll" aria-label="Zmień aktywną rolkę"></select><div class="view-selector" aria-label="Układ podglądu"><button id="singleView" data-page="editor" title="Podgląd klatki" aria-label="Podgląd klatki" class="selected"><i data-icon="frame"></i></button><button id="gridView" data-page="sheet" title="Stykówka" aria-label="Stykówka"><i data-icon="grid"></i></button></div></div>
+        </div>
+        <div id="editorView" class="editor-view">
+          <div id="stage" class="stage">
+            <div class="stage-corners" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+            <div id="emptyCanvas" class="empty">
+              <div class="film-illustration" aria-hidden="true">
+                <div class="film-shadow"></div><div class="film-body"><div class="light-table"><i></i><i></i><i></i></div></div><div class="focus-frame"><i></i><i></i><i></i><i></i></div>
+              </div>
+              <h2>Otwórz swoją rolkę</h2>
+              <p>Wczytaj pojedyncze klatki lub cały pasek filmu.</p>
+              <button class="btn primary" data-command="import"><i data-icon="folder"></i>Wybierz pliki</button>
+            </div>
+            <div id="imageViewport" class="image-viewport" hidden><img id="preview" alt="Podgląd wybranej klatki" draggable="false"></div>
+            <span id="previewError" class="preview-error" hidden></span>
+          </div>
+          <div class="viewerbar">
+            <div class="frame-caption"><span class="indicator"></span><span id="frameCaption">Brak klatki</span><span id="pixelInfo"></span></div>
+            <div class="viewer-actions"><div class="frame-rating" aria-label="Ocena bieżącej klatki"><button class="iconbtn" data-editor-review="pick" aria-label="Wybierz klatkę (P)" title="Wybierz klatkę (P)"><i data-icon="flag"></i></button><button class="iconbtn" data-editor-review="reject" aria-label="Odrzuć klatkę (X)" title="Odrzuć klatkę (X)"><i data-icon="close"></i></button></div>
+              <button class="iconbtn" data-command="prev" title="Poprzednia klatka (←)" aria-label="Poprzednia klatka"><i data-icon="left"></i></button><button class="iconbtn" data-command="next" title="Następna klatka (→)" aria-label="Następna klatka"><i data-icon="right"></i></button><span class="divider"></span>
+              <button id="zoomButton" class="quietbtn" data-command="zoom" data-needs-frame title="Przełącz dopasowanie lub rzeczywiste piksele"><i data-icon="fit"></i><span>Dopasuj</span></button>
+            </div>
+          </div>
+        </div>
+        <div id="sheetView" class="sheet-view" hidden>
+          <p id="sheet-film-count" class="sheet-film-count" hidden></p>
+          <div class="review-bar"><div class="review-filters">
+            <label>Zakres<select id="sheet-scope"><option value="roll">Aktywna rolka</option><option value="project">Cały projekt</option></select></label>
+            <label>Ocena<select id="review-filter"><option value="all">Wszystkie klatki</option><option value="pick">Wybrane</option><option value="reject">Odrzucone</option><option value="neutral">Bez oceny</option></select></label>
+            <button type="button" class="quietbtn" id="select-visible">Zaznacz widoczne</button>
+          </div><span class="review-count" id="sheet-count" role="status"></span></div>
+          <div class="bulk-review" id="bulk-bar" hidden><strong id="selected-count"></strong><button class="quietbtn" data-bulk-review="pick"><i data-icon="flag"></i>Wybierz</button>
+            <button class="quietbtn" data-bulk-review="reject"><i data-icon="close"></i>Odrzuć</button><button class="quietbtn" data-bulk-review="neutral">Usuń ocenę</button>
+            <button class="btn accent" id="export-selected"><i data-icon="export"></i>Eksportuj zaznaczone</button><button class="quietbtn" id="clear-selection">Odznacz</button></div>
+          <div id="sheetGrid" class="review-groups"></div>
+          <div id="emptySheet" class="empty"><i data-icon="grid" class="big-icon"></i><h2 id="empty-sheet-title">Pusta stykówka</h2><p id="empty-sheet-hint"></p><button class="btn" id="sheet-empty-action"></button></div>
+        </div>
+        <section class="filmstrip">
+          <div class="strip-heading"><div><i data-icon="film"></i><h2>Pasek filmu</h2><span class="counter" id="frameCount">0 klatek</span></div><div class="strip-buttons"><button class="iconbtn" data-command="moveLeft" aria-label="Przesuń klatkę w lewo" title="Przesuń klatkę w lewo"><i data-icon="left"></i></button><button class="iconbtn" data-command="moveRight" aria-label="Przesuń klatkę w prawo" title="Przesuń klatkę w prawo"><i data-icon="right"></i></button><span class="divider"></span><button class="iconbtn" data-command="reverse" aria-label="Odwróć kolejność klatek" title="Odwróć kolejność klatek"><i data-icon="reverse"></i></button><button class="iconbtn" data-command="remove" aria-label="Usuń wybraną klatkę z rolki" title="Usuń wybraną klatkę z rolki" data-needs-frame><i data-icon="trash"></i></button></div></div>
+          <div id="strip" class="strip-content"></div>
+        </section>
+      </section>
+
+      <aside class="inspector" aria-label="Ustawienia wywoływania">
+        <div class="inspector-title"><i data-icon="sliders"></i><h2>Wywoływanie</h2><button class="iconbtn" title="Przywróć ustawienia klatki" aria-label="Przywróć ustawienia klatki" data-command="reset" data-needs-frame><i data-icon="reset"></i></button></div>
+        <section class="panel histogram-panel"><div class="section-heading"><h3>Histogram</h3><span class="rgb"><b>R</b><b>G</b><b>B</b></span></div><div class="histogram"><canvas id="histogram" aria-label="Histogram RGB wybranej klatki"></canvas><span id="histEmpty">Brak danych</span></div><div class="hist-axis"><span>0</span><span>128</span><span>255</span></div></section>
+        <section class="panel frame-start-panel"><div class="section-heading"><h3>Numeracja rolki</h3><i data-icon="film"></i></div><p id="editor-film-count" class="form-hint"></p><button id="roll-start" class="btn">Ustaw jako pierwsze zdjęcie</button></section>
+        <section class="panel"><div class="section-heading"><h3>Materiał</h3><i data-icon="film"></i></div><label for="process" class="field-label">Proces</label><select id="process" data-needs-frame><option value="positive">Pozytyw</option><option value="c41">Negatyw kolorowy · C-41</option><option value="ecn2">Negatyw kinowy · ECN-2</option><option value="bw">Negatyw czarno-biały</option></select></section>
+        <section class="panel"><div class="section-heading"><h3>Światło</h3><i data-icon="sun"></i></div><div id="lightControls"></div></section>
+        <section class="panel"><div class="section-heading"><h3>Kolor</h3><i data-icon="palette"></i></div><div id="colorControls"></div></section>
+        <details class="panel" id="zoneSection"><summary>Kolor w strefach<i data-icon="chevron"></i></summary><select id="zoneChoice" aria-label="Strefa tonalna"><option value="shadows">Cienie</option><option value="midtones">Półtony</option><option value="highlights">Światła</option></select><div id="zoneControls"></div></details>
+        <details class="panel" open><summary>Geometria<i data-icon="chevron"></i></summary><div class="tool-row"><button class="btn" data-command="rotateLeft" title="Obróć w lewo" aria-label="Obróć w lewo" data-needs-frame><i data-icon="rotateLeft"></i></button><button class="btn" data-command="rotateRight" title="Obróć w prawo" aria-label="Obróć w prawo" data-needs-frame><i data-icon="rotateRight"></i></button><button class="btn" data-command="flip" title="Odbij poziomo" aria-label="Odbij poziomo" data-needs-frame><i data-icon="flip"></i></button><button class="btn" data-command="crop" data-needs-frame><i data-icon="crop"></i>Kadr</button></div></details>
+        <details class="panel"><summary>Korekcje skanu<i data-icon="chevron"></i></summary><div id="calibrationControls"></div></details>
+        <details id="frameIcePanel" class="panel" hidden><summary>Podczerwień skanu<i data-icon="chevron"></i></summary><p id="frameIceDetail" class="form-hint"></p></details>
+        <details id="dxPanel" class="panel" hidden><summary>Dane filmu DX<i data-icon="chevron"></i></summary><dl id="dxData"></dl><button id="stockButton" class="btn" data-command="bindStock"><i data-icon="save"></i>Zapisz ustawienia dla tego filmu</button></details>
+      </aside>
+    </div>
+  </main>
+  <main id="scannerView" hidden>
+    <section class="scanner-content">
+      <div class="scanner-heading"><div><span class="eyebrow"><i data-icon="usb"></i>Sprzęt</span><h1>Skaner</h1></div>
+        <button class="btn" data-command="refreshScanner"><i data-icon="refresh"></i>Odśwież urządzenia</button></div>
+      <section class="device-banner">
+        <div class="device-symbol"><i data-icon="scanner"></i></div>
+        <div><h2 id="scannerName">Połączenie ze skanerem</h2><p id="scannerInfo" aria-live="polite"></p></div>
+        <select id="deviceSelect" aria-label="Urządzenie"></select>
+      </section>
+      <section class="scanner-monitor scanner-card" id="scanner-monitor" tabindex="-1" aria-labelledby="monitor-title">
+        <div class="monitor-head"><div class="monitor-eyebrow"><i data-icon="monitor"></i><h2 id="monitor-title">Monitor skanera</h2></div>
+          <span id="monitor-phase" class="monitor-phase">Sprawdzanie…</span></div>
+        <div class="monitor-readouts">
+          <div><small>Połączenie</small><strong id="monitor-connection">—</strong></div>
+          <div><small>Grupa skanowania</small><strong id="monitor-scan">—</strong></div>
+          <div><small>Grupa zapisu</small><strong id="monitor-save">—</strong></div>
+        </div>
+        <p id="monitor-notice" class="form-hint" hidden></p>
+        <p id="monitor-warning" class="monitor-warning" hidden></p>
+        <div class="monitor-foot"><span id="monitor-event"></span><span id="monitor-time"></span><button class="quietbtn" id="oem-refresh" aria-label="Odśwież monitor skanera" title="Odśwież monitor skanera"><i data-icon="refresh"></i></button></div>
+      </section>
+      <div class="scanner-grid">
+        <section class="scanner-card scan-form">
+          <div class="module-heading"><h2>Ustawienia skanu</h2><i data-icon="sliders"></i></div>
+          <label class="field-label" for="scanTarget">Rolka docelowa</label><select id="scanTarget"></select>
+          <details class="gap-options" id="driverModeField"><summary>Zaawansowana obsługa skanera</summary><label class="field-label" for="driverMode">Sterownik</label>
+            <select id="driverMode"><option value="auto">Automatyczny wybór sterownika</option><option value="tlx">Pakon TLX</option><option value="demo">TLXClientDemo · nowa sesja</option><option value="demo-existing">TLXClientDemo · otwarta sesja</option></select>
+            <p id="demoNote" class="form-hint" hidden></p></details>
+          <label class="field-label" for="scannerFilm">Materiał</label>
+          <select id="scannerFilm"><option value="c41">Negatyw kolorowy · C-41</option><option value="ecn2">Negatyw kinowy · ECN-2</option>
+            <option value="bw">Negatyw czarno-biały srebrowy</option><option value="bw_c41">Czarno-biały C-41</option><option value="positive">Pozytyw</option></select>
+          <div class="form-grid"><div><label class="field-label" for="filmFormat">Format</label>
+            <select id="filmFormat"><option value="35mm">35 mm</option><option value="aps">APS · pasek</option><option value="aps_cartridge">Kaseta APS</option></select></div>
+            <div><label class="field-label" for="scanResolution">Rozdzielczość</label>
+            <select id="scanResolution"><option value="16">16Base</option><option value="8">8Base</option><option value="4">4Base</option></select></div></div>
+          <details class="gap-options"><summary>Zaawansowane kadrowanie</summary>
+            <label class="checkline"><input type="checkbox" id="gapFraming" aria-describedby="gap-help">Przewiduj ramki w pustych odcinkach (35 mm)</label>
+            <p class="form-hint" id="gap-help"></p>
+          </details>
+          <label class="field-label" for="expectedFrames">Długość filmu w klatkach</label><select id="expectedFrames"></select><p id="scanner-film-count" class="form-hint"></p>
+          <label class="field-label" for="scanOutput">Odczyt klatek</label>
+          <select id="scanOutput"><option value="lab">Kolor laboratoryjny · 8-bit</option><option value="raw16">Dane liniowe · 16-bit</option></select>
+          <div class="ice-setting"><label class="checkline"><input type="checkbox" id="scanIce"><strong>Korekcja podczerwienią (IR / ICE)</strong></label><p id="iceHelp" class="form-hint"></p></div>
+          <label class="checkline"><input type="checkbox" id="batch"> Zapis seryjny do folderu</label>
+          <div id="batchFields" hidden><label class="field-label" for="batchDir">Folder rolek</label><div class="input-row"><input type="text" id="batchDir">
+            <button class="btn" data-command="batchDir">Wybierz…</button></div><label class="field-label" for="batchExport">Automatyczny eksport</label>
+            <select id="batchExport"><option value="">Wyłączony</option><option value="tiff">TIFF 16-bit</option><option value="jpeg">JPEG 8-bit</option></select></div>
+          <div class="scan-actions"><button class="btn primary" id="scanButton" data-command="scan"><i data-icon="scanner"></i><span id="scan-label">Skanuj rolkę</span></button>
+            <button class="btn" id="scanNewRoll" data-command="scanNewRoll"><i data-icon="plus"></i>Skanuj nową rolkę</button>
+            <button class="btn" data-command="cancelScan" id="cancelScan" hidden>Anuluj skanowanie</button></div><p class="form-hint" id="scan-eligibility" hidden></p><p class="form-hint" id="continue-hint" hidden></p>
+        </section>
+        <div class="scan-side">
+          <section class="scanner-card oem-panel" id="oem-panel" hidden><details><summary>Serwis · TLXClientDemo</summary>
+            <p class="form-hint">Panel TLXClientDemo służy do diagnostyki i obsługi bufora producenta.</p>
+            <button class="btn ink" id="oem-open"><i data-icon="monitor"></i>Otwórz panel TLXClientDemo</button>
+            </details><div class="oem-buffer" id="oem-buffer" hidden><strong>Odbiór klatek z bufora</strong><p id="oem-buffer-info"></p><button class="btn" id="oem-import"><i data-icon="film"></i>Importuj klatki z bufora</button></div>
+          </section>
+          <section class="scanner-card"><div class="module-heading"><h2>Kolejka rolek</h2><span id="queueCount" class="counter"></span></div>
+            <div id="scanQueue"></div>
+            <button class="btn" data-command="nextRoll"><i data-icon="right"></i>Następna klisza</button></section>
+          <section class="scanner-card"><div class="module-heading"><h2>Dziennik pracy</h2><i data-icon="log"></i></div><div class="scanner-log" id="scannerLog"></div></section>
+        </div>
+      </div>
+    </section>
+  </main>
+    </div>
+  </div>
+  <footer class="statusbar"><span class="status-led" id="statusLed"></span><span id="statusText" role="status">Łączenie z pracownią…</span><span class="status-tail"><i data-icon="monitor"></i>Sesja lokalna<span class="divider"></span><button class="quietbtn" data-command="log"><i data-icon="log"></i>Dziennik</button></span></footer>
+  <div id="toast" role="status" hidden></div>
+  <dialog id="modal"><form id="modalForm"><div class="dialog-heading"><h2 id="modalTitle"></h2><button type="button" id="modalClose" class="iconbtn" aria-label="Zamknij"><i data-icon="close"></i></button></div><div id="dialogContent"></div><div class="dialog-actions"><button type="button" id="modalCancel" class="btn">Anuluj</button><button type="submit" id="modalSubmit" class="btn primary">Zatwierdź</button></div></form></dialog>
+</body>
+</html>
+

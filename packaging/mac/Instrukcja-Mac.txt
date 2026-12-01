@@ -1,0 +1,16 @@
+Pracownia Pakon na macOS 12 i nowszych
+
+Rozpakuj ZIP w Finderze i przeciągnij Pracownia Pakon.app do folderu Aplikacje.
+Otwórz aplikację. Projekt, skaner, stykówka i ciemnia są dostępne w oknie
+Pracowni Pakon. Pakiet zawiera Python, natywne biblioteki Tk Aqua i biblioteki
+obrazu. Możesz od razu zaimportować skany.
+
+Aby obsługiwać skaner podłączony do Windows, uruchom na PC host skanera
+Pracowni Pakon i serwer OpenSSH. Na Macu otwórz „Skaner na PC.command”,
+wpisz konto i adres PC, a przy pierwszym połączeniu sprawdź odcisk klucza
+komputera. Podczas pracy z rolką pozostaw otwarte okno terminala.
+
+Bezpośrednie skanowanie przez USB na Macu wymaga osobnej lokalnej usługi
+OpenPakon i modelu F-135 lub F-135 Plus. F-235 i F-335 korzystają z hosta na PC.
+
+Paczka nie ma podpisu Apple Developer ID ani notaryzacji Apple.
