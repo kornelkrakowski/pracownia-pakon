@@ -1,5 +1,10 @@
 """Polish, English, German, Spanish, Dutch and French UI strings."""
 ROWS = [
+    ("Przygotowywanie eksportu…", "Preparing export…", "Export wird vorbereitet…", "Preparando la exportación…", "Export voorbereiden…", "Préparation de l’export…"),
+    ("Eksport · klatki: {count}/{total}", "Export · frames: {count}/{total}", "Export · Bilder: {count}/{total}", "Exportación · fotogramas: {count}/{total}", "Export · beelden: {count}/{total}", "Export · vues : {count}/{total}"),
+    ("Zapisywanie plików eksportu…", "Writing export files…", "Exportdateien werden gespeichert…", "Guardando los archivos de exportación…", "Exportbestanden opslaan…", "Enregistrement des fichiers exportés…"),
+    ("Eksport zakończony · {count}/{total}", "Export complete · {count}/{total}", "Export abgeschlossen · {count}/{total}", "Exportación completada · {count}/{total}", "Export voltooid · {count}/{total}", "Export terminé · {count}/{total}"),
+    ("Błąd eksportu", "Export failed", "Export fehlgeschlagen", "Error de exportación", "Export mislukt", "Échec de l’export"),
     ("Projekt", "Project", "Projekt", "Proyecto", "Project", "Projet"),
     ("Skaner", "Scanner", "Scanner", "Escáner", "Scanner", "Scanner"),
     ("Stykówka", "Contact sheet", "Kontaktbogen", "Hoja de contactos", "Contactvel", "Planche-contact"),

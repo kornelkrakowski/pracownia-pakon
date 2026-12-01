@@ -212,7 +212,9 @@
   </main>
     </div>
   </div>
-  <footer class="statusbar"><span class="status-led" id="statusLed"></span><span id="statusText" role="status">Łączenie z pracownią…</span><span class="status-tail"><i data-icon="monitor"></i>Sesja lokalna<span class="divider"></span><button class="quietbtn" data-command="log"><i data-icon="log"></i>Dziennik</button></span></footer>
+  <footer class="statusbar"><span class="status-led" id="statusLed"></span><span id="statusText" role="status">Łączenie z pracownią…</span>
+    <span class="export-progress" id="batch-progress" hidden><label for="batch-export-bar"></label><progress id="batch-export-bar"></progress></span>
+    <span class="status-tail"><i data-icon="monitor"></i>Sesja lokalna<span class="divider"></span><button class="quietbtn" data-command="log"><i data-icon="log"></i>Dziennik</button></span></footer>
   <div id="toast" role="status" hidden></div>
   <dialog id="modal"><form id="modalForm"><div class="dialog-heading"><h2 id="modalTitle"></h2><button type="button" id="modalClose" class="iconbtn" aria-label="Zamknij"><i data-icon="close"></i></button></div><div id="dialogContent"></div><div class="dialog-actions"><button type="button" id="modalCancel" class="btn">Anuluj</button><button type="submit" id="modalSubmit" class="btn primary">Zatwierdź</button></div></form></dialog>
 </body>

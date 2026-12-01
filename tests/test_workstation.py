@@ -238,6 +238,8 @@ class WorkflowTests(unittest.TestCase):
             self.assertEqual(frame["settings"]["process"], "c41")
             self.assertTrue(Path(frame["settings"]["ir_path"]).exists())
             self.assertEqual(len(list((self.station.project.parent / "Eksport").glob("*.jpg"))), 1)
+            progress = self.station.state()["exportProgress"]
+            self.assertEqual((progress["status"], progress["completed"], progress["total"]), ("done", 1, 1))
             self.station.edit({"id": frame["id"], "settings": {"warmth": 15}})
             self.station.bind_stock({"id": frame["id"], "name": "Film testowy"})
             first = self.station.project

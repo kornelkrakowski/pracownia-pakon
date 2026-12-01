@@ -197,6 +197,8 @@ class Handler(BaseHTTPRequestHandler):
             self.json(self.web_state())
         elif path == "/api/project-frames":
             self.json(station.project_frames())
+        elif path == "/api/export-progress":
+            self.json({"exportProgress": station.export_progress()})
         elif path == "/api/health":
             self.json({"application": "Pracownia Pakon", "ok": True})
         elif path.startswith("/api/preview/"):

@@ -209,6 +209,7 @@ function acceptState(next, {
     oldIndex = changedRoll ? 0 : index(),
     scanDone = previousScan && !next.scanning;
   state = next;
+  showExportProgress($("batch-progress"), next.exportProgress);
   state.frames = state.frames || [];
   state.log = state.log || [];
   connected = true;
@@ -615,6 +616,44 @@ function pathDialog(title, label, kind, submit, callback, current = "") {
   connectPicker("pickPath", "pathValue", kind);
 }
 
+function showExportProgress(container, snapshot) {
+  container.hidden = snapshot?.status !== "running";
+  if (container.hidden) return;
+  const bar = container.querySelector("progress");
+  bar.max = snapshot.total;
+  bar.value = snapshot.completed;
+  container.querySelector("label").textContent = snapshot.completed === snapshot.total
+    ? "Kończenie eksportu…" : `Eksport klatek: ${snapshot.completed} / ${snapshot.total}`;
+}
+
+async function exportWithProgress(action, payload, total) {
+  const panel = $("manual-progress");
+  const previous = state.exportProgress?.id;
+  let active = true;
+  let timer;
+  showExportProgress(panel, {status: "running", completed: 0, total});
+  async function poll() {
+    try {
+      const {exportProgress} = await request("export-progress");
+      if (active && exportProgress?.id !== previous && exportProgress?.status === "running") {
+        showExportProgress(panel, exportProgress);
+      }
+    } catch {
+      // The export request itself reports failures. A missed poll can be retried.
+    } finally {
+      if (active) timer = setTimeout(poll, 250);
+    }
+  }
+  timer = setTimeout(poll, 100);
+  try {
+    return await mutate(action, payload);
+  } finally {
+    active = false;
+    clearTimeout(timer);
+    panel.hidden = true;
+  }
+}
+
 function exportDialog(chosen = []) {
   const exportRoll = state.activeRollId;
   const selectedIds = chosen.map(item => item.id);
@@ -629,7 +668,8 @@ function exportDialog(chosen = []) {
     '<label><input type="radio" name="scope" value="selected"><span><strong>Bieżąca klatka</strong><small>' + escaped(frame() ? frameLabel(frame(), index()) : "Brak wybranej klatki") + '</small></span></label></div>' +
     '<label class="field-label" for="fileFormat">Format plików</label><select id="fileFormat"><option value="tiff">TIFF · 16 bitów na kanał</option><option value="jpeg">JPEG · 8 bitów na kanał</option></select>' +
     '<label class="field-label" for="numbering">Numeracja</label><select id="numbering"><option value="order">Kolejność w rolce</option><option value="edge">Numer z krawędzi filmu (DX)</option></select>' +
-    '<label class="field-label" for="exportDir">Folder docelowy</label><div class="input-row"><input id="exportDir" type="text" spellcheck="false"><button type="button" class="btn" id="pickDir">Wybierz…</button></div>', "Eksportuj", async () => {
+    '<label class="field-label" for="exportDir">Folder docelowy</label><div class="input-row"><input id="exportDir" type="text" spellcheck="false"><button type="button" class="btn" id="pickDir">Wybierz…</button></div>' +
+    '<div class="export-progress" id="manual-progress" hidden><label for="manual-export-bar"></label><progress id="manual-export-bar"></progress></div>', "Eksportuj", async () => {
     const directory = requirePath("exportDir");
     const scope = document.querySelector('input[name="scope"]:checked').value;
     await flushEdits();
@@ -641,7 +681,8 @@ function exportDialog(chosen = []) {
     const projectExport = scope === "project" || (scope === "subset" && crossRoll);
     if (scope !== "project") payload.ids = scope === "subset" ? selectedIds : scope === "all" ? currentFrames : [currentFrame];
     if (!projectExport) payload.rollId = exportRoll;
-    const result = await mutate(projectExport ? "export-project" : "export", payload);
+    const result = await exportWithProgress(projectExport ? "export-project" : "export", payload,
+      payload.ids?.length ?? state.totalFrames);
     toast(result.message || "Zapisano pliki w wybranym folderze.");
   });
   document.querySelector('input[name="scope"][value="' + defaultScope + '"]').checked = true;

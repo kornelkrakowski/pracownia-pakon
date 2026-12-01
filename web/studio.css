@@ -325,6 +325,9 @@ body[data-view="editor"] .work-heading { padding-top:13px; padding-bottom:12px; 
 .export-scope input { accent-color:var(--amber); }
 .export-scope label:has(:checked) { border-color:#96733f; background:#3b3428; }
 .roll-error { color:#8c4734; font-size:12px; line-height:1.45; margin:0 0 10px; overflow-wrap:anywhere; }
+.export-progress:not([hidden]) { display:flex; align-items:center; gap:8px; }
+.export-progress progress { width:clamp(70px,12vw,150px); accent-color:var(--amber); }
+#manual-progress:not([hidden]) { margin-top:14px; }
 .view-tools { display:flex; gap:6px; align-items:center; }
 #workspaceRoll { display:none; }
 @media(max-width:900px) {

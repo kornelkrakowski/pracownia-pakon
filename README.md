@@ -29,7 +29,7 @@ Do skanowania po USB na Windows potrzebna jest osobno przygotowana instalacja pr
    W zakładce **Skaner** wybierz **Skanuj nową rolkę**, aby utworzyć osobną rolkę w tym projekcie i zacząć jej skan z bieżącymi ustawieniami. **Skanuj dalszy odcinek** dopisuje klatki do wybranej rolki.
 2. Na **Stykówce** przejrzyj jedną rolkę albo cały projekt. Oznacz klatki klawiszami **P** (wybrana), **X** (odrzucona) i **U** (bez oceny). Możesz filtrować widok i eksportować zaznaczenie z kilku rolek.
 3. Otwórz klatkę w **Ciemni**. Sprawdź histogram, ustaw kadr i obrót, skoryguj ekspozycję oraz kolor. Dla źródła z pasującym kanałem podczerwieni dostępna jest korekcja pyłu. [Digital ICE i praca z podczerwienią](ICE.md)
-4. Wybierz **Eksportuj…** i folder docelowy. Pracownia zapisuje RGB TIFF 16-bitowy lub JPEG 8-bitowy. Eksport całego projektu tworzy oddzielny folder dla każdej niepustej rolki.
+4. Wybierz **Eksportuj…** i folder docelowy. Pracownia zapisuje RGB TIFF 16-bitowy lub JPEG 8-bitowy. Pasek u dołu okna pokazuje liczbę przygotowanych klatek i ich łączną liczbę. Zakończenie eksportu oznacza, że pliki trafiły do folderu docelowego. Eksport całego projektu tworzy oddzielny folder dla każdej niepustej rolki.
 
 Jeśli chcesz powtórzyć ostatni przebieg, w zakładce **Skaner** wybierz **Cofnij ostatni skan**. Przed potwierdzeniem sprawdź nazwę rolki i liczbę klatek. Pracownia odpina z projektu klatki z tego przebiegu, również wtedy, gdy był to kolejny odcinek tej samej rolki. Oryginały pozostają w folderze skanu. Możesz ponownie wybrać rolkę i rozpocząć odczyt.
 
@@ -96,7 +96,7 @@ To scan over USB on Windows, install the manufacturer's driver, firmware, and TL
 1. In **Project**, name your project, add rolls, and save the `.pakon` file. Select a roll and click **Import…** to load existing frames or a film strip. To use a connected scanner, open **Scanner**. Choose **Scan new roll** to create a roll in the current project and start scanning with the current settings. Choose **Scan next section** to append frames to the selected roll.
 2. In **Contact sheet**, review one roll or the whole project. Press **P** to pick a frame, **X** to reject it, or **U** to clear its rating. You can filter the view and export a selection spanning several rolls.
 3. Open a frame in **Darkroom**. Check the histogram, crop or rotate the frame, and adjust exposure and colour. Dust correction is available for scans with a matching infrared channel. [Digital ICE and infrared processing (in Polish)](ICE.md)
-4. Choose **Export…** and select the destination folder. The app writes 16-bit RGB TIFF or 8-bit JPEG files. When you export an entire project, each non-empty roll gets its own folder.
+4. Choose **Export…** and select the destination folder. The app writes 16-bit RGB TIFF or 8-bit JPEG files. The progress bar at the bottom of the window shows how many frames have been prepared out of the total. The export finishes when the files are in the destination folder. When you export an entire project, each non-empty roll gets its own folder.
 
 To repeat the most recent scan, open **Scanner** and choose **Undo last scan**. Check the roll name and frame count before confirming. The app removes the frames from that scan from the project, even when they were added to an existing roll. The original files stay in the scan folder. Select the roll again when you're ready to rescan.
 

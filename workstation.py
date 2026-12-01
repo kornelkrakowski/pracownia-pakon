@@ -10,6 +10,7 @@ import tempfile
 import threading
 import uuid
 from collections import OrderedDict
+from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 
@@ -188,6 +189,9 @@ class Workstation:
             self.backend = scanner_backend
         self.lock = threading.RLock()
         self.render_lock = threading.Lock()
+        self._export_lock = threading.Lock()
+        self._export_progress_lock = threading.Lock()
+        self._export_progress = None
         self.album = FilmProject()
         self.project_revision = 0
         self._scan_summary_revision = -1
@@ -386,7 +390,7 @@ class Workstation:
                 "dirty": self.dirty, "log": self.log, "scanner": self.scanner,
                 "oem": self.oem, "projectRevision": self.project_revision,
                 "scanning": self.scanning, "scanError": self.scan_error, "warmSession": self.hot_session is not None,
-                "keepWarm": self.keep_warm,
+                "keepWarm": self.keep_warm, "exportProgress": self.export_progress(),
                 "scanPhase": self.scan_phase, "scanNotice": self.scan_notice,
                 "projectName": self.album.name, "activeRollId": self.album.active_id, "rolls": self.album.summaries(),
                 "scanningRollId": self.scanning_roll, "recentProjects": self.recent,
@@ -650,6 +654,33 @@ class Workstation:
                 self.cache.popitem(last=False)
             return data
 
+    def export_progress(self):
+        with self._export_progress_lock:
+            return self._export_progress.copy() if self._export_progress else None
+
+    @contextmanager
+    def _track_export(self, total):
+        # One displayed count belongs to one export. Queue another request without
+        # locking the project or blocking a reader of the current progress.
+        with self._export_lock:
+            job = {"id": uuid.uuid4().hex, "completed": 0, "total": total, "status": "running"}
+            with self._export_progress_lock:
+                self._export_progress = job
+
+            def frame_rendered():
+                with self._export_progress_lock:
+                    job["completed"] += 1
+
+            try:
+                yield frame_rendered
+            except BaseException:
+                with self._export_progress_lock:
+                    job["status"] = "error"
+                raise
+            else:
+                with self._export_progress_lock:
+                    job["status"] = "done"
+
     def export(self, data):
         from frame_numbering import export_stems, selected_ids
         numbering = data.get("numbering", "order")
@@ -661,15 +692,15 @@ class Workstation:
                 raise ValueError("Wybrana klatka nie należy do tej kliszy.")
             stems = export_stems(roll["frames"], numbering)
             frames = [copy.deepcopy(by_id[frame_id]) for frame_id in data["ids"]]
-        paths = self._export(frames, None, data["directory"], data["format"], numbering, stems)
+        with self._track_export(len(frames)) as frame_rendered:
+            paths = self._export(frames, None, data["directory"], data["format"], numbering, stems,
+                                 frame_rendered=frame_rendered)
         self.log_event(f"Wyeksportowano klatki ({len(paths)}): {Path(paths[0]).parent}")
         return paths
 
     def export_project(self, data):
         from frame_numbering import export_stems, filename_key, selected_ids
         directory = Path(data["directory"]).expanduser().resolve()
-        if not data["directory"] or not directory.is_dir():
-            raise ValueError("Wybierz istniejący folder docelowy.")
         wanted = selected_ids(data["ids"]) if "ids" in data else None
         numbering = data.get("numbering", "order")
         rolls = []
@@ -686,30 +717,35 @@ class Workstation:
         if not rolls:
             raise ValueError("Projekt nie zawiera klatek do eksportu.")
         relative = []
-        with tempfile.TemporaryDirectory(dir=directory) as staging:
-            stage = Path(staging) / "projekt"
-            stage.mkdir()
-            for index, roll_name, frames, stems in rolls:
-                folder = stage / f"{index:02d} - {safe_stem(roll_name)}"
-                folder.mkdir()
-                paths = self._export(frames, None, folder, data["format"], numbering, stems)
-                relative.extend(Path(p).relative_to(stage) for p in paths)
-            existing = {filename_key(p.name) for p in directory.iterdir()}
-            suffix = 1
-            while True:
-                target = directory / (f"Eksport - {name}" if suffix == 1 else f"Eksport - {name} ({suffix})")
-                if filename_key(target.name) not in existing and not target.exists():
-                    try:
-                        stage.rename(target)
-                        break
-                    except OSError:
-                        if not target.exists():
-                            raise
-                suffix += 1
+        total = sum(len(frames) for _, _, frames, _ in rolls)
+        with self._track_export(total) as frame_rendered:
+            if not data["directory"] or not directory.is_dir():
+                raise ValueError("Wybierz istniejący folder docelowy.")
+            with tempfile.TemporaryDirectory(dir=directory) as staging:
+                stage = Path(staging) / "projekt"
+                stage.mkdir()
+                for index, roll_name, frames, stems in rolls:
+                    folder = stage / f"{index:02d} - {safe_stem(roll_name)}"
+                    folder.mkdir()
+                    paths = self._export(frames, None, folder, data["format"], numbering, stems,
+                                         frame_rendered=frame_rendered)
+                    relative.extend(Path(p).relative_to(stage) for p in paths)
+                existing = {filename_key(p.name) for p in directory.iterdir()}
+                suffix = 1
+                while True:
+                    target = directory / (f"Eksport - {name}" if suffix == 1 else f"Eksport - {name} ({suffix})")
+                    if filename_key(target.name) not in existing and not target.exists():
+                        try:
+                            stage.rename(target)
+                            break
+                        except OSError:
+                            if not target.exists():
+                                raise
+                    suffix += 1
         self.log_event(f"Wyeksportowano projekt do {target} ({len(relative)} klatek).")
         return {"folder": str(target), "paths": [str(target / p) for p in relative]}
 
-    def _export(self, frames, order, directory, fmt, numbering="order", stems=None):
+    def _export(self, frames, order, directory, fmt, numbering="order", stems=None, *, frame_rendered):
         from frame_numbering import export_stems, filename_key
         import shutil
         if fmt not in ("tiff", "jpeg") or not directory or not Path(directory).is_dir():
@@ -727,6 +763,7 @@ class Workstation:
                 with self.render_lock:
                     imaging.export_frame(frame["source"], stage, frame["crop"], frame["settings"])
                 work.append((stems[frame["id"]], stage))
+                frame_rendered()
             try:
                 existing = {filename_key(p.name) for p in folder.iterdir()}
                 for name, stage in work:
@@ -920,7 +957,9 @@ class Workstation:
                 roll["frames"].extend(frames)
                 roll["status"], self.dirty = "ready", True
                 captured = True
-                order = {f["id"]: i for i, f in enumerate(roll["frames"], 1)}
+                if data.get("autoExport"):
+                    export_frames = copy.deepcopy(frames)
+                    order = {f["id"]: i for i, f in enumerate(roll["frames"], 1)}
                 scan_log(f"Zaimportowano klatki z bufora: {len(frames)}." if from_buffer else f"Zeskanowano klatki: {len(frames)}.")
                 if self.project:
                     self._save(self.project)
@@ -928,8 +967,9 @@ class Workstation:
                     self._save(destination / (safe_stem(self.album.name) + ".pakon"))
             if data.get("autoExport"):
                 export_dir = destination / "Eksport"
-                export_dir.mkdir()
-                self._export(frames, order, export_dir, data["autoExport"])
+                with self._track_export(len(export_frames)) as frame_rendered:
+                    export_dir.mkdir()
+                    self._export(export_frames, order, export_dir, data["autoExport"], frame_rendered=frame_rendered)
                 scan_log(f"Wyeksportowano klatki do {export_dir}.")
         except Exception as exc:
             with self.lock:

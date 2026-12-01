@@ -4,6 +4,7 @@ from io import BytesIO
 from pathlib import Path
 from queue import SimpleQueue
 import sys
+import time
 import tkinter as tk
 from tkinter import filedialog, messagebox, simpledialog, ttk
 from tkinter import font as tkfont
@@ -80,6 +81,7 @@ def setup_style(root):
     style.configure("Title.TLabel", font=(family, 20, "bold"), foreground=INK)
     style.configure("Section.TLabel", font=(family, 12, "bold"))
     style.configure("Muted.TLabel", foreground=MUTED)
+    style.configure("Export.Horizontal.TProgressbar", background=GREEN, troughcolor="#dce4dc", thickness=10)
     style.configure("TButton", padding=(9, 5), background="#e8ece6", borderwidth=1)
     style.map("TButton", background=[("active", "#dce6dd"), ("pressed", "#d2ddd3")])
     style.configure("Accent.TButton", background=GREEN, foreground="white", borderwidth=0)
@@ -153,6 +155,10 @@ class Desktop:
         self.monitor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="Monitor")
         self.events = SimpleQueue()
         self.state = station.state()
+        self.pending_exports = 0
+        previous = self.state.get("exportProgress") or {}
+        self.export_seen = (previous.get("id"), previous.get("status"))
+        self.export_terminal_until = 0
         self.roll_signature = self.recent_signature = None
         self.cover_key = None
         self.cover_image = None
@@ -184,8 +190,18 @@ class Desktop:
             self.notebook.add(frame, text=tr(VIEWS[key]))
         status = ttk.Frame(root, padding=(12, 4))
         status.pack(side="bottom", fill="x")
-        ttk.Label(status, textvariable=self.last_message, style="Muted.TLabel").pack(side="left", fill="x", expand=True)
-        ttk.Button(status, text=tr("Dziennik"), command=self.show_log).pack(side="right")
+        status.columnconfigure(0, weight=1)
+        self.status_label = ttk.Label(status, textvariable=self.last_message, style="Muted.TLabel")
+        self.status_label.grid(row=0, column=0, sticky="ew")
+        self.export_strip = ttk.Frame(status)
+        self.export_strip.grid(row=0, column=0, sticky="ew", padx=(0, 10))
+        self.export_strip.grid_remove()
+        self.export_label = ttk.Label(self.export_strip)
+        self.export_label.pack(side="left", padx=(0, 10))
+        self.export_bar = ttk.Progressbar(self.export_strip, length=180, style="Export.Horizontal.TProgressbar")
+        self.export_bar.pack(side="left")
+        self.export_display = None
+        ttk.Button(status, text=tr("Dziennik"), command=self.show_log).grid(row=0, column=1, sticky="e")
         self.notebook.pack(fill="both", expand=True)
         self._project_page()
         self.frames = FramesUI(self, self.tabs["sheet"], self.tabs["edit"])
@@ -372,44 +388,89 @@ class Desktop:
     def message(self, text):
         self.last_message.set(translate_message(text))
 
-    def run(self, action, done=None):
+    def run(self, action, done=None, *, exporting=False):
         if self.closed or self.wait_close:
             return
         self.pending += 1
-        self.pool.submit(action).add_done_callback(lambda future: self.events.put(("action", future, done)))
+        if exporting:
+            self.pending_exports += 1
+            previous = self.station.export_progress() or {}
+            self.export_seen = (previous.get("id"), previous.get("status"))
+            self.export_terminal_until = 0
+            self._show_export_progress(previous)
+        kind = "export" if exporting else "action"
+        self.pool.submit(action).add_done_callback(lambda future: self.events.put((kind, future, done)))
+
+    def _show_export_progress(self, progress):
+        progress = progress or {}
+        status = progress.get("status")
+        seen = (progress.get("id"), status)
+        if seen != self.export_seen:
+            self.export_seen = seen
+            self.export_terminal_until = time.monotonic() + 2 if status in ("done", "error") else 0
+        completed, total = progress.get("completed", 0), progress.get("total", 0)
+        mode, label = "determinate", None
+        if status == "running":
+            label = tr("Eksport · klatki: {count}/{total}", count=completed, total=total)
+            if completed == 0:
+                mode = "indeterminate"
+            elif completed == total:
+                label, mode = tr("Zapisywanie plików eksportu…"), "indeterminate"
+        elif self.pending_exports:
+            label, mode = tr("Przygotowywanie eksportu…"), "indeterminate"
+        elif time.monotonic() < self.export_terminal_until:
+            label = tr("Eksport zakończony · {count}/{total}", count=completed, total=total) if status == "done" else tr("Błąd eksportu")
+        display = (label, mode, completed, total) if label else None
+        if display == self.export_display:
+            return
+        if self.export_display and self.export_display[1] == "indeterminate" and (not label or mode != "indeterminate"):
+            self.export_bar.stop()
+        if label:
+            self.export_label.configure(text=label)
+            self.export_bar.configure(mode=mode)
+            if mode == "determinate":
+                self.export_bar.configure(maximum=max(1, total), value=completed)
+            elif not self.export_display or self.export_display[1] != "indeterminate":
+                self.export_bar.configure(maximum=100, value=0)
+                self.export_bar.start(40)
+            self.status_label.grid_remove()
+            self.export_strip.grid()
+        else:
+            self.export_strip.grid_remove()
+            self.status_label.grid()
+        self.export_display = display
 
     def _tick(self):
         if self.closed:
             return
         while not self.events.empty():
             kind, future, callback = self.events.get()
-            if kind == "action":
+            action = kind in ("action", "export")
+            if action:
                 self.pending -= 1
+            if kind == "export":
+                self.pending_exports -= 1
             if kind == "monitor":
                 self.checking = False
             try:
                 value = future.result()
-                if kind == "action":
+                if action:
                     self.refresh()
                 if callback:
                     callback(value)
             except Exception as error:
                 self.message(str(error))
-                if kind == "action":
+                if action:
                     messagebox.showerror("Pracownia Pakon", translate_message(error), parent=self.root)
             if self.closed:
                 return
+        self._show_export_progress(self.station.export_progress())
         self.monitor_tick += 1
         if self.next_language and not self.pending:
             code, self.next_language = self.next_language, None
             self.change_language(code)
         if self.monitor_tick % 10 == 0:
-            with_lock = self.station.lock.acquire(blocking=False)
-            if with_lock:
-                try:
-                    self.refresh()
-                finally:
-                    self.station.lock.release()
+            self.refresh()
         if self.wait_close and not self.station.scanning and not self.pending:
             self.wait_close = False
             self.close()
@@ -432,9 +493,12 @@ class Desktop:
         self.refresh()
 
     def refresh(self):
-        if self.closed:
+        if self.closed or not self.station.lock.acquire(blocking=False):
             return
-        state = self.state = self.station.state()
+        try:
+            state = self.state = self.station.state()
+        finally:
+            self.station.lock.release()
         self.project_name.set(state["projectName"])
         self.root.title(("• " if state["dirty"] else "") + state["projectName"] + " — Pracownia Pakon")
         sig = [(r["id"], r["name"], r["frameCount"], r["status"]) for r in state["rolls"]]
@@ -596,7 +660,8 @@ class Desktop:
         if ids is not None:
             data["ids"] = list(ids)
         self.run(lambda: self.station.export_project(data) if project else self.station.export(data),
-                 lambda result: self.message(tr("Wyeksportowano klatki do {path}", path=result["folder"] if project else folder)))
+                 lambda result: self.message(tr("Wyeksportowano klatki do {path}", path=result["folder"] if project else folder)),
+                 exporting=True)
 
     def show_log(self):
         dlg = tk.Toplevel(self.root)
