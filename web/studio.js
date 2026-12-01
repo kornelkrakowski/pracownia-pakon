@@ -190,6 +190,8 @@ function scannerRules(info) {
   $("driverModeField").hidden = !(info.demoInstalled || oem.available);
   const attached = $("driverMode").value === "demo-existing";
   const demo = attached || $("driverMode").value === "demo";
+  $("keepWarm").checked = state.keepWarm === true;
+  $("keepWarm").disabled = scanning || (!state.keepWarm && (demo || !info.keepWarmSupported));
   $("demoNote").hidden = !demo;
   $("demoNote").textContent = attached ? "Nowy skan w otwartym panelu wymaga połączenia i pustych grup. Gotowe zdjęcia możesz zaimportować z grupy zapisu." : "Klient producenta otworzy własne okno i zapisze jedną rolkę w kolorze laboratoryjnym.";
   for (const option of $("filmFormat").options) {
@@ -302,4 +304,9 @@ function initProjects() {
   $("scanTarget").addEventListener("change", () => selectRoll($("scanTarget").value));
   for (const id of Object.values(recipeFields)) $(id).addEventListener("change", saveRecipe);
   $("batch").addEventListener("change", () => scannerRules(state.scanner || {}));
+  $("keepWarm").addEventListener("change", () => {
+    const enabled = $("keepWarm").checked;
+    $("keepWarm").disabled = true;
+    task(() => mutate("keep-warm", {enabled})).finally(() => scannerRules(state.scanner || {}));
+  });
 }

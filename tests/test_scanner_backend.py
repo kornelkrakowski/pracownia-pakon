@@ -43,6 +43,7 @@ class PassiveScannerTests(unittest.TestCase):
                         state = scanner.status()
                         self.assertTrue(state["available"])
                         self.assertEqual(state["aps"], pid == "35F2")
+                        self.assertEqual(state["keepWarmSupported"], pid == "35F2")
 
     def test_a_known_competing_session_blocks_hardware_commands(self):
         with tempfile.TemporaryDirectory() as folder:

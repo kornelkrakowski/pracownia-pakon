@@ -17,6 +17,7 @@ class TunnelTests(unittest.TestCase):
         self.assertEqual(host.log, ["Brak kodu DX."])
 
     def test_transfers_original_frames_ir_and_dx_between_two_workstations(self):
+        requests = []
         class Device:
             @staticmethod
             def status():
@@ -24,6 +25,7 @@ class TunnelTests(unittest.TestCase):
 
             class ScannerSession:
                 def scan(self, folder, film, log, **args):
+                    requests.append(args)
                     log({"message": "Oczekiwanie na film.", "phase": "ready"})
                     log({"message": "Brak kodu DX.", "notice": True})
                     log("Odebrano dane testowe.")
@@ -46,7 +48,8 @@ class TunnelTests(unittest.TestCase):
                 with patch.dict(os.environ, {"PAKON_BRIDGE_PORT": str(server.server_port)}):
                     self.assertTrue(scanner_link.status()["available"])
                     messages = []
-                    frames = scanner_link.scan(root / "mac", "c41", messages.append)
+                    frames = scanner_link.scan(root / "mac", "c41", messages.append, keep_warm=True)
+                    self.assertIs(requests[0]["keep_warm"], True)
                     self.assertEqual(len(frames), 1)
                     self.assertEqual(frames[0].read_bytes(), b"RGB" * 50_000)
                     self.assertEqual((frames[0].parent / "n001.ir.tif").read_bytes(), b"IR" * 1000)

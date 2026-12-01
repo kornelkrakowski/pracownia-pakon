@@ -275,6 +275,42 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(err.exception.code, 403)
         self.assertEqual(len(self.station.frames), 1)
 
+    def test_lamp_preference_and_reuse_across_individual_rolls(self):
+        station = self.station
+        self.assertFalse(station.state()["keepWarm"])
+        station.scanner.update(connected=True, available=True, keepWarmSupported=True)
+        with patch.object(station.backend, "ScannerSession") as factory:
+            session = factory.return_value
+            session.scan.return_value = [self.source]
+            self.post("keep-warm", {"enabled": True})
+            factory.assert_not_called()
+            self.assertTrue(Workstation(station.storage).keep_warm)
+            station.begin_scan({})
+            station.worker.join(8)
+            self.assertIsNone(station.scan_error)
+            old_timer = station._idle_release
+            self.assertIsNotNone(old_timer)
+            station.begin_scan({}, new_roll=True)
+            station.worker.join(8)
+            self.assertIsNone(station.scan_error)
+            self.assertEqual([len(roll["frames"]) for roll in station.album.rolls], [1, 1])
+            factory.assert_called_once()
+            self.assertEqual(session.scan.call_count, 2)
+            self.assertIs(session.scan.call_args.kwargs["keep_warm"], True)
+            old_timer.function()
+            session.close.assert_not_called()
+            station._idle_release.function()
+            session.close.assert_called_once()
+            self.assertFalse(station.state()["warmSession"])
+            station.scanner["keepWarmSupported"] = False
+            with patch.object(station.backend, "scan", return_value=[self.source]) as ordinary:
+                station.begin_scan({})
+                station.worker.join(8)
+                self.assertIsNone(station.scan_error)
+                self.assertNotIn("keep_warm", ordinary.call_args.kwargs)
+            self.post("keep-warm", {"enabled": False})
+            self.assertFalse(Workstation(station.storage).keep_warm)
+
 
 if __name__ == "__main__":
     unittest.main()

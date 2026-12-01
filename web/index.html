@@ -185,6 +185,8 @@
           <label class="field-label" for="scanOutput">Odczyt klatek</label>
           <select id="scanOutput"><option value="lab">Kolor laboratoryjny · 8-bit</option><option value="raw16">Dane liniowe · 16-bit</option></select>
           <div class="ice-setting"><label class="checkline"><input type="checkbox" id="scanIce"><strong>Korekcja podczerwienią (IR / ICE)</strong></label><p id="iceHelp" class="form-hint"></p></div>
+          <label class="checkline"><input type="checkbox" id="keepWarm" aria-describedby="lamp-help"> Podtrzymuj rozgrzanie między rolkami</label>
+          <p class="form-hint" id="lamp-help">F-235 z TLX może podtrzymać rozgrzanie lampy do 3 minut po skanie. Może to skrócić żywotność żarówki.</p>
           <label class="checkline"><input type="checkbox" id="batch"> Zapis seryjny do folderu</label>
           <div id="batchFields" hidden><label class="field-label" for="batchDir">Folder rolek</label><div class="input-row"><input type="text" id="batchDir">
             <button class="btn" data-command="batchDir">Wybierz…</button></div><label class="field-label" for="batchExport">Automatyczny eksport</label>

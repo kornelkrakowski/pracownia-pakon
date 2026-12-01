@@ -16,7 +16,7 @@ from msilib import schema, sequence
 HERE = Path(__file__).resolve().parent
 PROJECT = HERE.parent.parent
 PRODUCT = "Pracownia Pakon"
-VERSION = "1.5.3"
+VERSION = "1.5.4"
 # 1.3.0 did not publish an UpgradeCode. Keep the product identity, file component
 # keys, language and feature tree for its Windows Installer minor update.
 PRODUCT_CODE = "{C28E007A-A8D5-5CEB-BBE8-3440BC20F701}"

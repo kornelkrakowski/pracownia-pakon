@@ -12,7 +12,7 @@ from PyInstaller.archive.readers import CArchiveReader
 ROOT = Path(__file__).resolve().parents[2]
 PRODUCT = "Pracownia Pakon (GitHub)"
 EXE = "Pracownia Pakon.exe"
-VERSION = "1.5.3"
+VERSION = "1.5.4"
 GUID_SEED = "urn:pracownia-pakon:public-msi:"
 
 

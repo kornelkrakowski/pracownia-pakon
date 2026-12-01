@@ -73,7 +73,8 @@ class ScannerSession:
         self.active = False
 
     def scan(self, destination, film_type="c41", on_log=None, *, resolution=16, film_format="35mm",
-             ice=False, cancel=None, output="lab", driver_mode="tlx", expected_session=None, gap_framing=False):
+             ice=False, cancel=None, output="lab", driver_mode="tlx", expected_session=None, gap_framing=False,
+             keep_warm=False):
         job = uuid.uuid4().hex
         args = {"session": self.token, "job": job, "film": film_type, "resolution": resolution,
                 "film_format": film_format, "ice": ice, "output": output, "driverMode": driver_mode,
@@ -82,6 +83,8 @@ class ScannerSession:
             args["expectedSession"] = expected_session
         if gap_framing:
             args["gapFraming"] = True
+        if keep_warm is True and driver_mode == "tlx":
+            args["keepWarm"] = True
         self.active = True
         _json("start", args)
         cursor, stopped = 0, False
@@ -221,6 +224,8 @@ class Host:
             if arg.get("gapFraming") is True and arg["film_format"] == "35mm":
                 kwargs["gap_framing"] = True
             mode = arg.get("driverMode", "tlx")
+            if mode == "tlx" and arg.get("keepWarm") is True:
+                kwargs["keep_warm"] = True
             if mode not in ("tlx", "demo", "demo-existing", "buffer"):
                 raise ValueError("Nieznany tryb stanowiska skanowania.")
             if mode in ("demo", "demo-existing", "buffer"):

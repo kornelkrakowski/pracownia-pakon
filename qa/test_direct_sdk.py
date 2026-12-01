@@ -83,6 +83,21 @@ class DirectSdkTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn(b"Buffered save verified", result.stdout)
 
+    def test_lamp_hold_uses_f235_family_and_obeys_idle_cancel_and_error_paths(self):
+        compiler = sdk._installation()[2]
+        stage = Path(__file__).resolve().parents[1]
+        probe = Path(self.work.name) / "DirectLampProbe.exe"
+        compiled = subprocess.run([compiler, "/nologo", "/platform:x86", "/main:DirectLampProbe",
+                                   "/reference:System.Web.Extensions.dll", "/reference:" + str(self.interop),
+                                   "/out:" + str(probe), stage / "scanner_tlx.cs", stage / "qa" / "DirectLampProbe.cs"],
+                                  capture_output=True, timeout=30)
+        self.assertEqual(compiled.returncode, 0, compiled.stdout)
+        import shutil
+        shutil.copy2(self.interop, probe.parent / self.interop.name)
+        result = subprocess.run([probe], capture_output=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(b"Passed lamp policy", result.stdout)
+
     def test_whole_strip_must_exist_before_release(self):
         # One uncompressed 2x2 greyscale strip in a classic TIFF.
         path = Path(self.work.name) / "frame.tif"

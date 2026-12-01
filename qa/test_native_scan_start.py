@@ -88,9 +88,14 @@ class NativeScannerLanguageTests(unittest.TestCase):
                 self.assertEqual(panel.start.cget("text"), tr("Skanuj rolkę"))
                 self.assertEqual(panel.start_new.cget("text"), tr("Skanuj nową rolkę"))
                 self.assertEqual(panel.undo.cget("text"), tr("Cofnij ostatni skan"))
+                self.assertEqual(panel.keep_warm.cget("text"), tr("Podtrzymuj rozgrzanie między rolkami"))
+                warning = "Do 3 minut po skanie. Dłuższa praca lampy może skrócić jej żywotność."
+                self.assertIn(tr(warning), panel.keep_warm_note.cget("text"))
                 if code != "pl":
                     self.assertNotEqual(panel.start_new.cget("text"), "Skanuj nową rolkę")
                     self.assertNotEqual(panel.undo.cget("text"), "Cofnij ostatni skan")
+                    self.assertNotEqual(panel.keep_warm.cget("text"), "Podtrzymuj rozgrzanie między rolkami")
+                    self.assertNotEqual(tr(warning), warning)
                     stale = "Wybrana rolka uległa zmianie. Sprawdź bieżącą rolkę przed skanowaniem."
                     self.assertNotEqual(translate_message(stale), stale)
                 self.assertEqual(panel._get("driverMode"), "auto")

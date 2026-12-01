@@ -16,7 +16,7 @@ def section(label, content):
         notices.append(label + '\n' + '=' * len(label) + '\n' + content.strip() + '\n')
 
 
-section('Pracownia Pakon 1.5.3 — third-party notices for Windows x64', """
+section('Pracownia Pakon 1.5.4 — third-party notices for Windows x64', """
 The bundled CPython 3.12.10 interpreter, Tcl/Tk, PyInstaller bootloader,
 NumPy, Pillow, tifffile and imagecodecs retain their original licenses.
 The image decoding libraries include work by the Independent JPEG Group.

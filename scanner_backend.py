@@ -153,7 +153,7 @@ def _film_table(path):
 
 def status():
     state = dict(backend="Pakon OEM TLX", devices=[], connected=False, available=False, aps=False, busy_clients=[],
-                 demoInstalled=False, demoAvailable=False, demoAttachAvailable=False)
+                 demoInstalled=False, demoAvailable=False, demoAttachAvailable=False, keepWarmSupported=False)
     if os.name != "nt":
         return dict(state, message="Obsługa skanera przez Pakon TLX wymaga Windows. Możesz otworzyć pliki skanów.")
     folder, _, _, missing = _installation()
@@ -191,6 +191,7 @@ def status():
                 message = "Brak składników lokalnej instalacji Pakon: " + ", ".join(missing) + "."
             else:
                 state["available"] = not busy
+                state["keepWarmSupported"] = pid == "35F2" and not busy
                 message = "Wykryto Pakon " + device["model"] + " oraz sterownik " + device["driver"] + "."
                 if busy:
                     message += " Skaner jest otwarty w " + ", ".join(busy) + ". Stan dostępnych operacji znajdziesz w monitorze skanera."
@@ -236,6 +237,7 @@ class ScannerSession:
         self._work = None
         self._events = None
         self._lock = threading.Lock()
+        self._on_log = None
 
     def __enter__(self):
         return self
@@ -254,8 +256,19 @@ class ScannerSession:
         process, events = self.process, self._events
 
         def read():
+            completed_log = None
             try:
                 for line in process.stdout:
+                    # The idle worker can dim the lamp after the roll's "done"
+                    # response. Deliver that event to the roll that requested it.
+                    try:
+                        event = json.loads(line)
+                    except ValueError:
+                        event = {}
+                    if completed_log and event.get("code") in ("lamp_standby", "lamp_standby_failed"):
+                        completed_log(event)
+                        continue
+                    completed_log = self._on_log if event.get("type") == "done" else None
                     events.put(line)
             finally:
                 events.put(None)
@@ -284,7 +297,7 @@ class ScannerSession:
             self._work = None
 
     def scan(self, destination, film_type="c41", on_log=None, *, resolution=16, film_format="35mm",
-             ice=False, cancel=None, output="lab", gap_framing=False):
+             ice=False, cancel=None, output="lab", gap_framing=False, keep_warm=False):
         """Write a roll to a new subdirectory; return ordered TIFF paths."""
         if not self._lock.acquire(blocking=False):
             raise ScannerError("Ta sesja skanera już pracuje.")
@@ -321,8 +334,10 @@ class ScannerSession:
             marker = Path(self._work.name) / ("stop-" + roll.name)
             request = dict(folder=str(roll), cancel=str(marker), film_type=film_type,
                            resolution=resolution, film_format=film_format, ice=bool(ice), output=output,
-                           gap_framing=bool(gap_framing))
+                           gap_framing=bool(gap_framing),
+                           keep_warm=keep_warm is True and device.get("keepWarmSupported") is True)
             try:
+                self._on_log = on_log
                 self.process.stdin.write(json.dumps(request, ensure_ascii=True) + "\n")
                 self.process.stdin.flush()
                 paths = self._wait_for_roll(roll, marker, cancel, on_log)

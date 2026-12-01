@@ -206,6 +206,13 @@ class Workstation:
         self.scan_notice = ""
         self.stop_scan = threading.Event()
         self.hot_session = None
+        self._idle_release = None
+        self.keep_warm = False
+        try:
+            prefs = json.loads((self.storage / "scanner-settings.json").read_text(encoding="utf-8"))
+            self.keep_warm = isinstance(prefs, dict) and prefs.get("keepWarm") is True
+        except (OSError, ValueError):
+            pass
         self.worker = None
         self.cache = OrderedDict()
         self.recent = []
@@ -379,6 +386,7 @@ class Workstation:
                 "dirty": self.dirty, "log": self.log, "scanner": self.scanner,
                 "oem": self.oem, "projectRevision": self.project_revision,
                 "scanning": self.scanning, "scanError": self.scan_error, "warmSession": self.hot_session is not None,
+                "keepWarm": self.keep_warm,
                 "scanPhase": self.scan_phase, "scanNotice": self.scan_notice,
                 "projectName": self.album.name, "activeRollId": self.album.active_id, "rolls": self.album.summaries(),
                 "scanningRollId": self.scanning_roll, "recentProjects": self.recent,
@@ -462,6 +470,39 @@ class Workstation:
     def ready(self):
         if self.scanning:
             raise ValueError("Trwa skanowanie. Poczekaj na zakończenie rolki.")
+
+    def set_keep_warm(self, enabled):
+        with self.lock:
+            self.ready()
+            if type(enabled) is not bool:
+                raise ValueError("Nieprawidłowe ustawienie lampy.")
+            if enabled and not self.scanner.get("keepWarmSupported"):
+                raise ValueError("Podtrzymanie lampy wymaga skanera F-235 ze sterownikiem TLX.")
+            if not enabled and self.hot_session:
+                self._release_session()
+            self.storage.mkdir(parents=True, exist_ok=True)
+            write_json(self.storage / "scanner-settings.json", {"keepWarm": enabled})
+            self.keep_warm = enabled
+
+    def _release_session(self):
+        if self._idle_release:
+            self._idle_release.cancel()
+            self._idle_release = None
+        if self.hot_session:
+            self.hot_session.close()
+            self.hot_session = None
+
+    def _release_after_pause(self):
+        # A later scan can reuse the same session. Only its own timer may close it.
+        def expire():
+            with self.lock:
+                if self._idle_release is timer and not self.scanning:
+                    self._release_session()
+
+        timer = threading.Timer(180, expire)
+        timer.daemon = True
+        self._idle_release = timer
+        timer.start()
 
     def import_images(self, data):
         with self.lock:
@@ -767,6 +808,9 @@ class Workstation:
         worker = threading.Thread(target=self._scan, args=(roll, options, from_buffer, session), daemon=True)
         self.stop_scan.clear()
         worker.start()
+        if self._idle_release:
+            self._idle_release.cancel()
+            self._idle_release = None
         self.worker = worker
         roll["status"], roll["lastError"] = "scanning", None
         self.scanning_roll, self.dirty = roll["id"], True
@@ -800,13 +844,17 @@ class Workstation:
             destination = unique_folder(batch or (self.storage / "Skany"))
             log_file = destination / "Przebieg skanowania.txt"
             scan_log(f"Rozpoczęto import bufora do: {destination}" if from_buffer else f"Rozpoczęto skanowanie do: {destination}")
-            if not batch and self.hot_session:
-                self.hot_session.close()
-                self.hot_session = None
-            if batch and not self.hot_session:
-                self.hot_session = self.backend.ScannerSession()
-            acquire = self.hot_session.scan if batch else self.backend.scan
+            keep_warm = (not from_buffer and data.get("driverMode") == "tlx" and self.keep_warm
+                         and self.scanner.get("keepWarmSupported") is True)
+            with self.lock:
+                if not batch and not keep_warm:
+                    self._release_session()
+                elif not self.hot_session:
+                    self.hot_session = self.backend.ScannerSession()
+                acquire = self.hot_session.scan if self.hot_session else self.backend.scan
             extra = {}
+            if keep_warm:
+                extra["keep_warm"] = True
             if self.oem_driver and data.get("gapFraming") and data.get("film_format") == "35mm":
                 extra["gap_framing"] = True
             if data.get("driverMode") in ("demo", "demo-existing") and not from_buffer:
@@ -892,9 +940,8 @@ class Workstation:
                 scan_log(self.scan_error)
                 if destination:
                     self.log_event(f"Folder tej próby: {destination}")
-            if self.hot_session:
-                self.hot_session.close()
-                self.hot_session = None
+            with self.lock:
+                self._release_session()
         finally:
             if self.oem_driver and (from_buffer or data.get("driverMode") in {"demo", "demo-existing"}):
                 try:
@@ -907,6 +954,10 @@ class Workstation:
                 self.scanning = False
                 self.scanning_roll = None
                 self.scan_phase = "error" if self.scan_error and not self.stop_scan.is_set() else "idle"
+                if self.hot_session and self.stop_scan.is_set():
+                    self._release_session()
+                elif self.hot_session and not batch:
+                    self._release_after_pause()
 
     def cancel(self):
         with self.lock:
@@ -914,13 +965,13 @@ class Workstation:
                 self.stop_scan.set()
                 self.log_event("Zażądano zatrzymania skanowania.")
             elif self.hot_session:
-                self.hot_session.close()
-                self.hot_session = None
-                self.log_event("Zakończono sesję skanowania seryjnego.")
+                self._release_session()
+                self.log_event("Zakończono sesję skanera.")
 
     def close(self):
         self.stop_scan.set()
         if self.worker and self.worker.is_alive():
             self.worker.join(timeout=25)
-        if self.hot_session and not self.scanning:
-            self.hot_session.close()
+        with self.lock:
+            if not self.scanning:
+                self._release_session()

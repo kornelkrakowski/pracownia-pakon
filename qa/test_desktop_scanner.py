@@ -41,6 +41,10 @@ class Station:
     def cancel(self):
         self.calls.append(("cancel",))
 
+    def set_keep_warm(self, value):
+        self.calls.append(("keep-warm", value))
+        self.data["keepWarm"] = value
+
     def open_oem(self):
         self.calls.append(("OEM",))
 
@@ -198,6 +202,53 @@ class OperatorTests(unittest.TestCase):
         self.update()
         self.assertIn("dalszy odcinek", self.panel.start.cget("text"))
         self.assertIn("7", self.panel.count_note.cget("text"))
+
+    def test_keep_warm_is_a_station_preference_and_accepts_explicit_supported_choice(self):
+        self.assertFalse(self.panel.keep_warm_value.get())
+        self.assertTrue(self.panel.keep_warm.instate(["disabled"]))
+        self.assertIn("żywotność", self.panel.keep_warm_note.cget("text"))
+        self.data["scanner"]["keepWarmSupported"] = True
+        self.update()
+        self.panel.keep_warm.invoke()
+        self.assertTrue(self.panel.keep_warm.instate(["disabled"]))
+        self.assertTrue(self.panel.start.instate(["disabled"]))
+        self.update()
+        self.assertTrue(self.panel.keep_warm_value.get())
+        self.app.finish()
+        self.assertEqual(self.app.station.calls, [("keep-warm", True)])
+        self.assertFalse(self.panel.keep_warm.instate(["disabled"]))
+        self.assertIn("Zakończ sesję", self.panel.keep_warm_note.cget("text"))
+        self.app.select_roll("b")
+        self.assertTrue(self.panel.keep_warm_value.get())
+        self.assertNotIn("keepWarm", self.panel._payload())
+        self.assertNotIn("keepWarm", self.data["rolls"][1]["scanSettings"])
+        self.data["scanner"].update(connected=False, keepWarmSupported=False)
+        self.update()
+        self.assertFalse(self.panel.keep_warm.instate(["disabled"]))
+        self.panel.keep_warm.invoke()
+        self.app.finish()
+        self.assertEqual(self.app.station.calls[-1], ("keep-warm", False))
+        self.assertTrue(self.panel.keep_warm.instate(["disabled"]))
+
+    def test_keep_warm_disables_new_opt_ins_in_demo_or_during_a_scan_and_restores_failed_save(self):
+        self.data["scanner"]["keepWarmSupported"] = True
+        self.update()
+        self.choose("driverMode", "demo")
+        self.assertTrue(self.panel.keep_warm.instate(["disabled"]))
+        self.choose("driverMode", "demo-existing")
+        self.assertTrue(self.panel.keep_warm.instate(["disabled"]))
+        self.data.update(keepWarm=True, scanning=True)
+        self.update()
+        self.assertTrue(self.panel.keep_warm.instate(["disabled"]))
+        self.data["scanning"] = False
+        self.update()
+        self.assertFalse(self.panel.keep_warm.instate(["disabled"]))
+        with patch.object(self.app.station, "set_keep_warm", side_effect=ValueError("test rejection")):
+            self.panel.keep_warm.invoke()
+            self.app.finish()
+        self.assertTrue(self.panel.keep_warm_value.get())
+        self.assertIn("test rejection", self.app.messages)
+        self.assertFalse(self.panel.keep_warm.instate(["disabled"]))
 
     def test_new_roll_and_continue_share_the_recipe_and_start_lock(self):
         self.data["rolls"][0]["frameCount"] = 8

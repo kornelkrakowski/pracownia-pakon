@@ -242,6 +242,8 @@ class Handler(BaseHTTPRequestHandler):
                     station.import_images(data)
                 elif path == "/api/oem-open":
                     station.open_oem()
+                elif path == "/api/keep-warm":
+                    station.set_keep_warm(data.get("enabled"))
                 elif path == "/api/oem-import":
                     station.import_oem(data)
                 elif path == "/api/frame-review":

@@ -153,6 +153,7 @@ internal static class Program
                     while (!commands.IsCompleted)
                     {
                         Apartment.Pump();
+                        if (!device.IdleLamp()) return 0;
                         string line;
                         if (!commands.TryTake(out line, 35)) continue;
                         var request = Json.Deserialize<ScanRequest>(line);
@@ -224,14 +225,19 @@ public class ScanRequest
     public int resolution { get; set; }
     public bool ice { get; set; }
     public bool gap_framing { get; set; }
+    public bool keep_warm { get; set; }
 }
 
 [ComVisible(true), ClassInterface(ClassInterfaceType.None)]
 public sealed class ProgressSink : ICallBackClient
 {
     internal readonly BlockingCollection<Tuple<int, int>> Events = new BlockingCollection<Tuple<int, int>>();
+    private int lampWarningCount;
+    internal int LampWarningCount { get { return Volatile.Read(ref lampWarningCount); } }
+
     public void Awake(int operation, int status)
     {
+        if (LampHold.IsLampWarning(operation, status)) Interlocked.Increment(ref lampWarningCount);
         // A callback can arrive before the asynchronous method returns. Queue it,
         // then make all further TLX calls on the main thread, outside the callback.
         Events.Add(Tuple.Create(operation, status));
@@ -357,9 +363,98 @@ internal static class Signals
     }
 }
 
+// SDK #124580-I §3.4.16: NEGATIVE selects normal scan illumination for all
+// emulsions; STANDBY dims the halogen lamp. Neither command reports temperature.
+internal sealed class LampHold
+{
+    internal const long MaxIdleMs = 180000;
+    private readonly Action<int> setLevel;
+    private readonly Action<string, string, bool> report;
+    private readonly Func<long> milliseconds;
+    private bool ownsLevel;
+    private bool scanRunning;
+    private long deadline;
+
+    internal LampHold(Action<int> setLevel, Action<string, string, bool> report, Func<long> milliseconds)
+    {
+        this.setLevel = setLevel;
+        this.report = report;
+        this.milliseconds = milliseconds;
+    }
+
+    internal static bool IsLampWarning(int operation, int mask)
+    {
+        // Treat unknown faults as a reason not to request bright illumination.
+        // Leave genuine callback errors in the normal queue for WaitFor to report.
+        int harmless;
+        if (operation == (int)WORKER_THREAD_OPERATION_000.WTO_HardwareAPSProgress ||
+            operation == (int)WORKER_THREAD_OPERATION_000.WTO_HardwareAPSError)
+            harmless = (int)HARDWARE_CB_APS_000.HARDWARE_CB_APS_CARTRIDGE_LOADED;
+        else if (operation == (int)WORKER_THREAD_OPERATION_000.WTO_HardwareProgress ||
+                 operation == (int)WORKER_THREAD_OPERATION_000.WTO_HardwareError)
+            harmless = (int)(HARDWARE_CB_000.HARDWARE_CB_FILM_SENSE_ENTRY | HARDWARE_CB_000.HARDWARE_CB_FILM_SENSE_EXIT |
+                HARDWARE_CB_000.HARDWARE_CB_CLEANING_REQUIRED | HARDWARE_CB_000.HARDWARE_CB_FILM_EMULSION_DOWN |
+                HARDWARE_CB_000.HARDWARE_CB_FILM_TAIL_FIRST);
+        else return false;
+        return (mask & ~harmless) != 0 || (mask == 0 && (operation & 1) != 0);
+    }
+
+    internal void StartingScan() { scanRunning = true; }
+    internal void ScanEnded() { scanRunning = false; }
+
+    internal void AfterSave(bool requested, int modelId, bool lampWarning)
+    {
+        if (scanRunning) return; // No manual control with an unconfirmed transport state.
+        bool supported = modelId == (int)SCANNER_TYPE_000.SCANNER_TYPE_F_235 ||
+                         modelId == (int)SCANNER_TYPE_000.SCANNER_TYPE_F_235C;
+        if (!requested || !supported || lampWarning)
+        {
+            if (requested && !supported)
+                report("lamp_hold_failed", "Podtrzymanie lampy wymaga skanera F-235 lub F-235C.", true);
+            else if (requested && lampWarning)
+                report("lamp_hold_failed", "Pominięto podtrzymanie lampy po ostrzeżeniu sprzętowym.", true);
+            Standby();
+            return;
+        }
+        try { setLevel((int)FILM_COLOR_000.FILM_COLOR_NEGATIVE); }
+        catch (Exception ex) {
+            report("lamp_hold_failed", "Nie udało się podtrzymać lampy: " + ex.Message, true);
+            Standby();
+            return;
+        }
+        ownsLevel = true;
+        deadline = milliseconds() + MaxIdleMs;
+        report("lamp_hold", "Sterownik przyjął żądanie podtrzymania lampy do 3 minut.", false);
+    }
+
+    internal bool Idle(bool lampWarning)
+    {
+        if (!ownsLevel || scanRunning || (!lampWarning && milliseconds() < deadline)) return true;
+        return Standby();
+    }
+
+    internal bool Standby()
+    {
+        if (!ownsLevel || scanRunning) return true;
+        try { setLevel((int)FILM_COLOR_000.FILM_COLOR_LAMP_STANDBY); }
+        catch (Exception ex) {
+            // End an idle worker rather than retrying hardware in a tight loop.
+            // Normal disposal can make one final attempt while COM is still valid.
+            deadline = 0;
+            report("lamp_standby_failed", "Nie udało się przyciemnić lampy: " + ex.Message, true);
+            return false;
+        }
+        ownsLevel = false;
+        report("lamp_standby", "Sterownik przyjął żądanie przyciemnienia lampy.", false);
+        return true;
+    }
+}
+
 internal sealed class Device : IDisposable
 {
     private readonly ProgressSink sink = new ProgressSink();
+    private readonly LampHold lamp;
+    private int lampWarningsAtScanStart;
     private TLXMainClass tlx;
     private int? cookie;
     private string model;
@@ -374,9 +469,33 @@ internal sealed class Device : IDisposable
         {"bw_c41", (int)FILM_COLOR_000.FILM_COLOR_BnW_C41}
     };
 
+    internal Device()
+    {
+        var clock = Stopwatch.StartNew();
+        lamp = new LampHold(SetLamp, delegate(string code, string message, bool notice) {
+            try { Program.Status(null, message, notice, code); }
+            catch (IOException) { /* The parent closed its pipe; still finish releasing the lamp. */ }
+        }, delegate { return clock.ElapsedMilliseconds; });
+    }
+
+    private void SetLamp(int value)
+    {
+        var previous = stage;
+        stage = "LampManualControl";
+        try { tlx.LampManualControl(value); }
+        catch (COMException ex) { throw new InvalidOperationException(Diagnostic(ex, false), ex); }
+        finally { stage = previous; }
+    }
+
+    internal bool IdleLamp()
+    {
+        return lamp.Idle(sink.LampWarningCount != lampWarningsAtScanStart);
+    }
+
     internal void Capture(ScanRequest request)
     {
         active = request;
+        lampWarningsAtScanStart = sink.LampWarningCount;
         CheckCancel();
         if (tlx == null) Initialize();
         CheckCancel();
@@ -402,6 +521,8 @@ internal sealed class Device : IDisposable
         tlx.PutSaveInfo(0, 0, request.folder + Path.DirectorySeparatorChar);
         Program.Status("preparing", "Przygotowanie skanera. Poczekaj na sygnał gotowości.", false);
         stage = "ScanPictures";
+        // The OEM controls the lamp and film path throughout ScanPictures.
+        lamp.StartingScan();
         tlx.ScanPictures(resolution, Films[request.film_type],
                          aps ? (int)FILM_FORMAT_000.FILM_FORMAT_24MM : (int)FILM_FORMAT_000.FILM_FORMAT_35MM,
                          (int)STRIP_MODE_000.STRIP_MODE_FULL_ROLL, flags, Path.GetFileName(request.folder));
@@ -430,6 +551,8 @@ internal sealed class Device : IDisposable
         Program.Status("saving", "Zapisywanie zdjęć.", false);
         Save(segmentCount, scanWarnings);
         tlx.ReleaseSaveGroup();
+        lamp.AfterSave(request.keep_warm && !File.Exists(request.cancel), modelId,
+                       sink.LampWarningCount != lampWarningsAtScanStart);
     }
 
     internal static int ScanFlags(bool ice, bool cartridge)
@@ -512,6 +635,10 @@ internal sealed class Device : IDisposable
             Tuple<int, int> item;
             if (!sink.Events.TryTake(out item, 35)) continue;
             int op = item.Item1, value = item.Item2;
+            if (target == (int)WORKER_THREAD_OPERATION_000.WTO_ScanProgress &&
+                value == (int)WORKER_THREAD_PROGRESS_000.WTP_ProgressComplete &&
+                (op == target || op == (int)WORKER_THREAD_OPERATION_000.WTO_ScanError))
+                lamp.ScanEnded();
             if (op >= 12 && op <= 15)
             {
                 Signals.Hardware(op, value);
@@ -713,7 +840,10 @@ internal sealed class Device : IDisposable
             if (profile != null) profile.Dispose();
             return;
         }
-        try { if (cookie.HasValue) tlx.CBUnadvise(cookie.Value); }
+        try {
+            lamp.Standby();
+            if (cookie.HasValue) tlx.CBUnadvise(cookie.Value);
+        }
         finally {
             try { Marshal.FinalReleaseComObject(tlx); tlx = null; }
             finally { if (profile != null) profile.Dispose(); }

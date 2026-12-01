@@ -93,7 +93,7 @@ def monitor(state):
             parts.append(operator_message(oem.get(status)))
             rows.append((title, " · ".join(filter(None, parts)) or "—"))
     if state.get("warmSession"):
-        rows.append(("Sesja seryjna", tr("Otwarta")))
+        rows.append(("Sesja skanera", tr("Otwarta")))
     notice = "\n".join(operator_message(value) for value in scanner_notices(state))
     for title, value in (("Sterownik", device.get("message")), ("Informacja", notice), ("Ostrzeżenie", oem.get("warning")),
                          ("Panel producenta", oem.get("message")), ("Ostatni błąd operacji", state.get("scanError"))):
@@ -143,6 +143,7 @@ class ScannerUI:
         self.queue_rows = None
         self.starting = False
         self.undoing = False
+        self.saving_keep_warm = False
         self.start_error = None
         self.log_mark = ()
         view = ttk.Frame(parent, padding=(12, 6))
@@ -172,7 +173,7 @@ class ScannerUI:
         left = ttk.Notebook(view)
         left.grid(row=2, column=0, sticky="nsew", padx=(0, 6))
         basic = ttk.Frame(left, padding=8)
-        advanced = ttk.Frame(left, padding=8)
+        advanced = ttk.Frame(left, padding=(8, 4))
         left.add(basic, text=tr("Skan"))
         left.add(advanced, text=tr("Ustawienia zaawansowane"))
         basic.columnconfigure(1, weight=1)
@@ -189,11 +190,17 @@ class ScannerUI:
         self.count_note.grid(row=7, column=0, columnspan=2, sticky="ew", pady=5)
         self._choice(advanced, 0, "Obsługa skanera", "driverMode")
         self.transport = ttk.Label(advanced, wraplength=415, style="Muted.TLabel", justify="left")
-        self.transport.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(3, 5))
-        self._check(advanced, 2, "Przewiduj ramki w pustych odcinkach (35 mm)", "gapFraming")
-        self._check(advanced, 3, "Zapis seryjny do folderu", "batch")
+        self.transport.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(1, 3))
+        self.keep_warm_value = tk.BooleanVar(advanced)
+        self.keep_warm = ttk.Checkbutton(advanced, text=tr("Podtrzymuj rozgrzanie między rolkami"),
+                                         variable=self.keep_warm_value, command=self._save_keep_warm)
+        self.keep_warm.grid(row=2, column=0, columnspan=2, sticky="w")
+        self.keep_warm_note = ttk.Label(advanced, wraplength=415, style="Muted.TLabel", justify="left")
+        self.keep_warm_note.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(0, 2))
+        self._check(advanced, 4, "Przewiduj ramki w pustych odcinkach (35 mm)", "gapFraming")
+        self._check(advanced, 5, "Zapis seryjny do folderu", "batch")
         folder_row = ttk.Frame(advanced)
-        folder_row.grid(row=4, column=0, columnspan=2, sticky="ew", pady=4)
+        folder_row.grid(row=6, column=0, columnspan=2, sticky="ew", pady=2)
         self.variables["batchDirectory"] = tk.StringVar(advanced)
         self.folder = ttk.Entry(folder_row, width=18, textvariable=self.variables["batchDirectory"])
         self.folder.pack(side="left", fill="x", expand=True)
@@ -201,7 +208,7 @@ class ScannerUI:
         self.folder.bind("<Return>", lambda _: self._changed())
         self.browse = ttk.Button(folder_row, text=tr("Wybierz folder…"), command=self._browse)
         self.browse.pack(side="left", padx=(4, 0))
-        self._choice(advanced, 5, "Eksport po skanie", "autoExport")
+        self._choice(advanced, 7, "Eksport po skanie", "autoExport")
 
         right = self.monitor_tabs = ttk.Notebook(view)
         right.grid(row=2, column=1, sticky="nsew")
@@ -254,7 +261,7 @@ class ScannerUI:
         self.sheet = ttk.Button(actions, text=tr("Stykówka"), command=lambda: app.view("sheet"))
         self.sheet.grid(row=1, column=3, sticky="e")
         actions.bind("<Configure>", lambda event: self._layout_actions(event.width))
-        for pane, labels in ((basic, (self.help, self.count_note)), (advanced, (self.transport,))):
+        for pane, labels in ((basic, (self.help, self.count_note)), (advanced, (self.transport, self.keep_warm_note))):
             pane.bind("<Configure>", lambda event, labels=labels:
                       [label.configure(wraplength=max(140, event.width - 18)) for label in labels])
 
@@ -348,6 +355,28 @@ class ScannerUI:
                 self.pending.pop(roll_id, None)
         self.app.run(lambda: self.app.station.manage_roll("settings", {"id": roll_id, "scanSettings": options}), persisted)
 
+    def _save_keep_warm(self):
+        if self.keep_warm.instate(["disabled"]):
+            return
+        requested = self.keep_warm_value.get()
+        self.saving_keep_warm = True
+        self._rules()
+
+        def persist():
+            try:
+                self.app.station.set_keep_warm(requested)
+            except Exception as exc:
+                return str(exc)
+            return None
+
+        def finished(error):
+            self.saving_keep_warm = False
+            self._rules()
+            if error:
+                self.app.message(translate_message(error))
+
+        self.app.run(persist, finished)
+
     def _rules(self):
         device, oem = self.state.get("scanner", {}), self.state.get("oem", {})
         locked = bool(self.state.get("scanning"))
@@ -403,14 +432,25 @@ class ScannerUI:
         available = not driver_problem(actual, device, oem)
         valid = all(self._get(key) in values for key, values in choices.items())
         self.valid_settings = valid
-        request_pending = self.starting or self.undoing
+        request_pending = self.starting or self.undoing or self.saving_keep_warm
+        keep_warm = self.state.get("keepWarm", False)
+        supported = actual == "tlx" and device.get("connected") and device.get("keepWarmSupported")
+        if not self.saving_keep_warm:
+            self.keep_warm_value.set(keep_warm)
+        enable(self.keep_warm, not locked and not request_pending and (keep_warm or supported))
+        warning = tr("Do 3 minut po skanie. Dłuższa praca lampy może skrócić jej żywotność.")
+        if not supported:
+            warning += " " + tr("Włączenie wymaga skanera i sterownika obsługujących tę funkcję.")
+        elif self.keep_warm_value.get():
+            warning += " " + tr("Aby zakończyć wcześniej, wybierz „Zakończ sesję”.")
+        self.keep_warm_note.configure(text=warning)
         can_start = editable and not request_pending and available and device.get("connected") and valid
         enable(self.start, can_start)
         enable(self.start_new, can_start)
         last_scan = self.state.get("lastScan") or {}
         enable(self.undo, not locked and not request_pending and last_scan.get("id") and last_scan.get("frameCount", 0) > 0)
-        enable(self.cancel, not self.undoing and (locked or self.state.get("warmSession")))
-        self.cancel.configure(text=tr("Przerwij skanowanie" if locked else "Zakończ sesję seryjną"))
+        enable(self.cancel, not self.undoing and not self.saving_keep_warm and (locked or self.state.get("warmSession")))
+        self.cancel.configure(text=tr("Przerwij skanowanie" if locked else "Zakończ sesję"))
         self.oem_button.configure(text=tr("Pokaż okno producenta" if oem.get("open") else "Otwórz panel TLXClientDemo"))
         enable(self.oem_button, not locked and (oem.get("available") or oem.get("open")))
         enable(self.import_button, editable and not request_pending and oem.get("canImport"))

@@ -26,7 +26,7 @@ def upgrade(old, new):
     new_db = _msi.OpenDatabase(str(new), _msi.MSIDBOPEN_READONLY)
     properties = [dict(rows(db, "Property", ("Property", "Value"))) for db in (old_db, new_db)]
     old_version, new_version = (p["ProductVersion"] for p in properties)
-    assert old_version in {"1.3.0", "1.4.0", "1.5.0", "1.5.1", "1.5.2"} and new_version == "1.5.3"
+    assert old_version in {"1.3.0", "1.4.0", "1.5.0", "1.5.1", "1.5.2", "1.5.3"} and new_version == "1.5.4"
     for p in properties:
         assert p["ProductCode"] == "{C28E007A-A8D5-5CEB-BBE8-3440BC20F701}"
         assert p["ALLUSERS"] == "1"

@@ -18,10 +18,10 @@ Build the release executable and its matching notices from this repository's pub
 python packaging/windows/build_public_msi.py --exe ".\dist\Pracownia Pakon.exe" --notices ".\dist\THIRD-PARTY-NOTICES.txt"
 ```
 
-The script packages the executable, project documentation and third-party notices into `dist/Pracownia-Pakon-1.5.3-Windows-x64.msi`. It prints the SHA-256 hash of the result.
+The script packages the executable, project documentation and third-party notices into `dist/Pracownia-Pakon-1.5.4-Windows-x64.msi`. It prints the SHA-256 hash of the result.
 
 Verify every file inside the MSI cabinet against the release inputs with the following command. The verifier extracts files into a temporary directory.
 
 ```powershell
-python packaging/windows/verify_public_msi.py dist/Pracownia-Pakon-1.5.3-Windows-x64.msi --exe "./dist/Pracownia Pakon.exe" --notices "./dist/THIRD-PARTY-NOTICES.txt"
+python packaging/windows/verify_public_msi.py dist/Pracownia-Pakon-1.5.4-Windows-x64.msi --exe "./dist/Pracownia Pakon.exe" --notices "./dist/THIRD-PARTY-NOTICES.txt"
 ```

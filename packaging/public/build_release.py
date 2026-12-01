@@ -25,7 +25,7 @@ NOTICE = 'THIRD-PARTY-NOTICES.txt'
 def mac_notice(archive, lock):
     p = 'Pracownia Pakon.app/Contents/Resources/'
     site = 'python/lib/python3.12/site-packages/'
-    records = ['Pracownia Pakon 1.5.3 — third-party notices for macOS\n',
+    records = ['Pracownia Pakon 1.5.4 — third-party notices for macOS\n',
                'The runtime and software bundled here retain their original licenses.',
                'This software includes work of the Independent JPEG Group.',
                'Scanner drivers, OpenPakon, Kodak/Pakon TLX, firmware and Digital ICE are separate products.',
@@ -56,8 +56,8 @@ def mac_arch(package, output, docs, lock):
     temp = output.with_suffix('.partial')
     with zipfile.ZipFile(package) as src,zipfile.ZipFile(temp,'w') as dst:
         info=plistlib.loads(src.read('Pracownia Pakon.app/Contents/Info.plist'))
-        if (info["CFBundleShortVersionString"], info["CFBundleVersion"]) != ("1.5.3", "9"):
-            raise ValueError('Expected macOS application 1.5.3, build 9.')
+        if (info["CFBundleShortVersionString"], info["CFBundleVersion"]) != ("1.5.4", "10"):
+            raise ValueError('Expected macOS application 1.5.4, build 10.')
         embedded='Pracownia Pakon.app/Contents/Resources/'
         overrides={name:(docs/name).read_bytes() for name in DOCS}
         overrides[NOTICE]=mac_notice(src,lock)

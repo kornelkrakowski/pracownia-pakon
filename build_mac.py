@@ -126,8 +126,8 @@ def bundle(arch):
         plist = {
             "CFBundleIdentifier": "pl.pracownia.pakon", "CFBundleName": "Pracownia Pakon",
             "CFBundleDisplayName": "Pracownia Pakon", "CFBundleExecutable": "PracowniaPakon",
-            "CFBundleIconFile": "AppIcon", "CFBundlePackageType": "APPL", "CFBundleVersion": "9",
-            "CFBundleShortVersionString": "1.5.3", "LSMinimumSystemVersion": "12.0",
+            "CFBundleIconFile": "AppIcon", "CFBundlePackageType": "APPL", "CFBundleVersion": "10",
+            "CFBundleShortVersionString": "1.5.4", "LSMinimumSystemVersion": "12.0",
             "CFBundleLocalizations": ["pl", "en", "de", "es", "nl", "fr"],
             "LSApplicationCategoryType": "public.app-category.photography",
             "NSHighResolutionCapable": True, "NSPrincipalClass": "NSApplication",
@@ -180,7 +180,7 @@ def native_commands(archive, name):
 
 def verify_gui(archive, plist):
     if (plist.get("LSUIElement") or plist.get("LSBackgroundOnly") or
-            plist["CFBundleShortVersionString"] != "1.5.3" or plist["CFBundleVersion"] != "9"):
+            plist["CFBundleShortVersionString"] != "1.5.4" or plist["CFBundleVersion"] != "10"):
         raise ValueError("Nieprawidłowa wersja lub tryb okna aplikacji macOS.")
     lib = "Resources/python/lib/"
     tkinter = lib + "python3.12/lib-dynload/_tkinter.cpython-312-darwin.so"
